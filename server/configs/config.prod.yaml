@@ -1,0 +1,65 @@
+server:
+  host: 0.0.0.0
+  port: 8080
+  read_timeout: 10s
+  idle_timeout: 60s
+  environment: production
+
+database:
+  host: postgres
+  port: 5432
+  user: user
+  password: password
+  name: openhub_prod
+  ssl_mode: require
+  max_open_conns: 100
+  max_idle_conns: 10
+  max_lifetime: 1h
+
+redis:
+  host: redis
+  port: 6379
+  password: ""
+  db: 0
+  pool_size: 50
+
+jwt:
+  secret_key: your-production-secret-key
+  access_token_expiry: 15m
+  refresh_token_expiry: 7d
+  issuer: openhub
+  allowed_refresh_skew: 2s
+
+oauth:
+  github:
+    client_id: ""
+    client_secret: ""
+    redirect_url: https://api.yourdomain.com/api/auth/github/callback
+    scopes:
+      - user:email
+      - read:user
+  google:
+    client_id: ""
+    client_secret: ""
+    redirect_url: https://api.yourdomain.com/api/auth/google/callback
+    scopes:
+      - https://www.googleapis.com/auth/userinfo.email
+      - https://www.googleapis.com/auth/userinfo.profile
+
+email:
+  provider: sendgrid
+  smtp_host: ""
+  smtp_port: ""
+  smtp_user: ""
+  smtp_pass: ""
+  from_email: ""
+  from_name: ""
+  sendgrid_key: ""
+
+app:
+  name: OpenHub
+  version: 1.0.0
+  environment: production
+  base_url: https://api.yourdomain.com
+  frontend_url: https://yourdomain.com
+  debug: false

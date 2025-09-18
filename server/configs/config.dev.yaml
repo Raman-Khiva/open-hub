@@ -1,0 +1,65 @@
+server:
+  host: localhost
+  port: 8080
+  read_timeout: 10s
+  idle_timeout: 60s
+  environment: development
+
+database:
+  host: localhost
+  port: 5432
+  user: user
+  password: password
+  name: openhub_dev
+  ssl_mode: disable
+  max_open_conns: 10
+  max_idle_conns: 5
+  max_lifetime: 1h
+
+redis:
+  host: localhost
+  port: 6379
+  password: ""
+  db: 0
+  pool_size: 10
+
+jwt:
+  secret_key: your-secret-key
+  access_token_expiry: 15m
+  refresh_token_expiry: 7d
+  issuer: openhub
+  allowed_refresh_skew: 5s
+
+oauth:
+  github:
+    client_id: ""
+    client_secret: ""
+    redirect_url: http://localhost:8080/api/auth/github/callback
+    scopes:
+      - user:email
+      - read:user
+  google:
+    client_id: ""
+    client_secret: ""
+    redirect_url: http://localhost:8080/api/auth/google/callback
+    scopes:
+      - https://www.googleapis.com/auth/userinfo.email
+      - https://www.googleapis.com/auth/userinfo.profile
+
+email:
+  provider: sendgrid
+  smtp_host: ""
+  smtp_port: ""
+  smtp_user: ""
+  smtp_pass: ""
+  from_email: ""
+  from_name: ""
+  sendgrid_key: ""
+
+app:
+  name: OpenHub
+  version: 1.0.0
+  environment: development
+  base_url: http://localhost:8080
+  frontend_url: http://localhost:3000
+  debug: true
