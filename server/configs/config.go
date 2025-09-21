@@ -5,6 +5,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/joho/godotenv"
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
 	"gopkg.in/yaml.v3"
 )
 
@@ -32,7 +35,7 @@ type OAuthConfig struct {
 }
 
 type DatabaseConfig struct {
-	DSN          string        `yaml:"dsn" env:"DATABASE_DSN"`
+	DSN          string        `yaml:"dsn" env:"DB_DSN"`
 	Host         string        `yaml:"host" env:"DB_HOST"`
 	Port         int           `yaml:"port" env:"DB_PORT"`
 	User         string        `yaml:"user" env:"DB_USER"`
@@ -73,6 +76,15 @@ type GoogleOAuthConfig struct {
 	Scopes       []string `yaml:"scopes"`
 }
 
+var GoogleOAuthConfigNew = &oauth2.Config{
+
+	ClientID:     "1081104007674-t6jsu2nhjc528219r6gudvl41r79q56r.apps.googleusercontent.com",
+	ClientSecret: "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",
+	RedirectURL:  "http://localhost:5000/api/auth/google/callback",
+	Scopes:       []string{"https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/userinfo.profile"},
+	Endpoint:     google.Endpoint,
+}
+
 type EmailConfig struct {
 	Provider    string `yaml:"provider" env:"EMAIL_PROVIDER"`
 	SMTPHost    string `yaml:"smtp_host" env:"EMAIL_SMTP_HOST"`
@@ -96,19 +108,34 @@ type AppConfig struct {
 var cfg *Config
 
 func LoadConfig(configPath string) (*Config, error) {
+	// Load .env file
+	err := godotenv.Load()
+	if err != nil {
+		// Log the error but don't fail, as .env is not always required
+		println("could not load .env file: " + err.Error())
+	}
+
 	config := &Config{}
 
 	file, err := os.Open(configPath)
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer func(file *os.File) {
+		err := file.Close()
+		if err != nil {
+
+		}
+	}(file)
 
 	decoder := yaml.NewDecoder(file)
 	if err := decoder.Decode(config); err != nil {
 		return nil, err
 	}
+
+	// Override with environment variables
 	overrideWithEnv(config)
+
 	cfg = config
 	return config, nil
 }
@@ -134,6 +161,10 @@ func overrideWithEnv(config *Config) {
 	// Database
 	if val := os.Getenv("DB_HOST"); val != "" {
 		config.Database.Host = val
+
+	}
+	if val := os.Getenv("DB_DSN"); val != "" {
+		config.Database.DSN = val
 	}
 	if val := os.Getenv("DB_PORT"); val != "" {
 		if port, err := strconv.Atoi(val); err == nil {

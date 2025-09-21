@@ -5,6 +5,12 @@ import (
 	"log"
 	"net/http"
 	"server/configs"
+	"server/internal/api/handlers"
+	"server/internal/api/routes"
+	"server/internal/database"
+	"server/internal/models"
+	"server/internal/repository/postgres"
+	"server/internal/services/auth"
 
 	"github.com/gin-gonic/gin"
 )
@@ -16,6 +22,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	db := database.ConnectDB()
+
+	if err := db.AutoMigrate(&models.User{}); err != nil {
+		fmt.Println(err)
+	}
+
+	userRepo := postgres.NewUserRepo(db)
+	authService := auth.NewAuthService(userRepo)
+	authHandler := handlers.NewAuthHandler(authService)
 
 	router := gin.Default()
 
@@ -30,5 +46,17 @@ func main() {
 		})
 	})
 
-	router.Run(fmt.Sprintf(":%d", cfg.Server.Port))
+	//router.POST("/users/add", handlers.AddUser)
+	//
+	//router.GET("/users/getAll", handlers.GetAllUsers)
+
+	api := router.Group("/api")
+	{
+		routes.SetupAuthRoutes(api, authHandler)
+	}
+
+	if err := router.Run(fmt.Sprintf(":%d", cfg.Server.Port)); err != nil {
+		log.Fatal(err)
+	}
+
 }
