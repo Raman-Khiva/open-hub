@@ -18,14 +18,6 @@ func NewUserRepo(db *gorm.DB) interfaces.UserRepository {
 	}
 }
 
-//type UserRepository interface{
-//	User CRUD operations
-//	Create(ctx context.Context, user *models.User) error
-//	GetByID(ctx context.Context, id uuid.UUID) (*models.User, error)
-//	GetByUsername(ctx context.Context, username string) (*models.User, error)
-//	Update(ctx context.Context, user *models.User) error
-//}
-
 func (r *UserRepo) Create(ctx context.Context, user *models.User) error {
 
 	if err := r.db.WithContext(ctx).Create(user).Error; err != nil {
@@ -33,21 +25,3 @@ func (r *UserRepo) Create(ctx context.Context, user *models.User) error {
 	}
 	return nil
 }
-
-// GetByEmail GetByEmail(ctx context.Context, email string) (*models.User, error)
-//func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*models.User, error) {
-//	var user models.User
-//
-//	if err := r.db.WithContext(ctx).First(&user, "email = ?", email).Error; err != nil {
-//		return nil, err
-//	}
-//	return &user, nil
-//}
-
-// Delete Delete(ctx context.Context, id uuid.UUID) error
-//func (r *UserRepo) Delete(ctx context.Context, id uuid.UUID) error {
-//	if err := r.db.WithContext(ctx).Delete(&models.User{}, id).Error; err != nil {
-//		return err
-//	}
-//	return nil
-//}

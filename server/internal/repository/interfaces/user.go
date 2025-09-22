@@ -52,10 +52,10 @@ type SessionRepository interface {
 	CleanExpiredSessions(ctx context.Context) error
 }
 
-type RefreshTokenRepository interface {
-	CreateRefreshToken(ctx context.Context, token *models.RefreshToken) error
-	GetRefreshToken(ctx context.Context, token string) (*models.RefreshToken, error)
-	RevokeRefreshToken(ctx context.Context, token string) error
-	RevokeUserRefreshTokens(ctx context.Context, userID uuid.UUID) error
-	CleanExpiredTokens(ctx context.Context) error
-}
+//type RefreshTokenRepository interface {
+//	CreateRefreshToken(ctx context.Context, token *models.RefreshToken) error
+//	GetRefreshToken(ctx context.Context, token string) (*models.RefreshToken, error)
+//	RevokeRefreshToken(ctx context.Context, token string) error
+//	RevokeUserRefreshTokens(ctx context.Context, userID uuid.UUID) error
+//	CleanExpiredTokens(ctx context.Context) error
+//}

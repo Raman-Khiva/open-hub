@@ -24,6 +24,7 @@ func main() {
 	}
 
 	db := database.ConnectDB()
+	configs.InitFirebase()
 
 	if err := db.AutoMigrate(&models.User{}); err != nil {
 		fmt.Println(err)

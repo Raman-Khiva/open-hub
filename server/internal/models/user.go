@@ -4,25 +4,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
 
 type User struct {
-	ID        string `gorm:"primaryKey" ` // Firebase UID
-	Email     string `gorm:"uniqueIndex"`
-	Name      string
-	PhotoURL  string
-	Providers []AuthProvider `gorm:"foreignKey:UserID"` // Linked providers
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt gorm.DeletedAt `gorm:"index"`
-}
-
-type AuthProvider struct {
-	ID          uint   `gorm:"primaryKey;autoIncrement"`
-	UserID      string `gorm:"index"` // Firebase UID
-	ProviderID  string // e.g. "google.com", "github.com", "password"
-	ProviderUID string // UID given by provider (like Google sub, GitHub id)
+	ID    string `gorm:"not null" json:"id"` // Firebase UID
+	Email string `gorm:"unique;not null" json:"email"`
+	//Username   string `gorm:"unique;not null" json:"username"` // Custom username
+	Name       string `json:"name,omitempty"`
+	ImageURL   string `json:"picture,omitempty"`
+	ProviderID string `json:"provider,omitempty"`
 }
 
 type Session struct {
@@ -40,10 +30,6 @@ type Session struct {
 // TableName overrides
 func (User) TableName() string {
 	return "users"
-}
-
-func (AuthProvider) TableName() string {
-	return "auth_providers"
 }
 
 func (Session) TableName() string {

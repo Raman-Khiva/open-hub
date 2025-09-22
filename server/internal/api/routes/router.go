@@ -15,18 +15,7 @@ func SetupAuthRoutes(router *gin.RouterGroup, authHandler *handlers.AuthHandler)
 				"auth health": "1",
 			})
 		})
-		//auth.POST("/register", authHandler.Register)
-		auth.GET("/google/register", authHandler.GoogleRegister)
-		//auth.GET("/google/register", func(ctx *gin.Context) {
-		//	ctx.JSON(200, gin.H{
-		//		"message": "api/auth/google/register is fine",
-		//	})
-		//})
-		auth.GET("/google/callback", authHandler.GoogleCallback)
-		//auth.GET("/google/callback", func(ctx *gin.Context) {
-		//	ctx.JSON(200, gin.H{
-		//		"message": "/google/callback is working fine",
-		//	})
-		//})
+		auth.POST("/register", authHandler.Register)
+
 	}
 }

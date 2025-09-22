@@ -8,9 +8,6 @@ import (
 	"server/configs"
 	"server/internal/models"
 	"server/internal/repository/interfaces"
-	"time"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
 type AuthService struct {
@@ -24,32 +21,66 @@ func NewAuthService(userRepo interfaces.UserRepository) *AuthService {
 	}
 }
 
-func (s *AuthService) Register(ctx context.Context, user *models.User) (string, error) {
+//func (s *AuthService) Register(ctx context.Context, user *models.User) (string, error) {
+//
+//	if err := s.userRepo.Create(ctx, user); err != nil {
+//		return "", fmt.Errorf("failed to create user :%w ", err)
+//	}
+//	token, err := generateToken(user.Email)
+//	if err != nil {
+//		return "", err
+//	}
+//	return token, nil
+//}
 
+func (s *AuthService) Register(ctx context.Context, tokenStr string) (*models.User, string, error) {
+
+	client, err := configs.FirebaseApp.Auth(context.Background())
+	if err != nil {
+		return nil, "", err
+	}
+
+	token, err := client.VerifyIDToken(context.Background(), tokenStr)
+	if err != nil {
+		return nil, "", err
+	}
+
+	//Fetch user info from Firebase
+	userRecord, err := client.GetUser(ctx, token.UID)
+	if err != nil {
+		return nil, "", err
+	}
+
+	user := &models.User{
+		ID:         userRecord.UID,
+		Name:       userRecord.DisplayName,
+		Email:      userRecord.Email,
+		ImageURL:   userRecord.PhotoURL,
+		ProviderID: userRecord.ProviderID, // first provider used
+	}
 	if err := s.userRepo.Create(ctx, user); err != nil {
-		return "", fmt.Errorf("failed to create user :%w ", err)
+		return nil, "", fmt.Errorf("failed to create user :%w ", err)
 	}
-	token, err := generateToken(user.Email)
-	if err != nil {
-		return "", err
-	}
-	return token, nil
+
+	return user, tokenStr, nil
 }
 
-func generateToken(email string) (string, error) {
-
-	claims := jwt.MapClaims{
-		"email": email,
-		"exp":   time.Now().Add(time.Hour * 24 * 30).Unix(),
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	signedToken, err := token.SignedString([]byte("topsecret"))
-	if err != nil {
-		return "", err
-	}
-	return signedToken, nil
-
-}
+//
+//
+//func generateToken(email string) (string, error) {
+//
+//	claims := jwt.MapClaims{
+//		"email": email,
+//		"exp":   time.Now().Add(time.Hour * 24 * 30).Unix(),
+//	}
+//	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+//	signedToken, err := token.SignedString([]byte("topsecret"))
+//	if err != nil {
+//		return "", err
+//	}
+//	return signedToken, nil
+//
+//}
 
 func (s *AuthService) GoogleLogin(ctx context.Context, code string) (*models.User, error) {
 	// 1. Exchange code for token
