@@ -1,5 +1,5 @@
 'use client'
-import { useState } from "react";
+import { useState, ChangeEvent, FormEvent } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,27 +7,79 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { GitBranch, Eye, EyeOff, CheckCircle, Circle } from "lucide-react";
+import { GoogleAuthProvider, GithubAuthProvider, signInWithPopup, UserCredential, createUserWithEmailAndPassword } from "firebase/auth";
+import auth from "@/lib/firebase";
 
 const SignUpPage = () => {
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-    confirmPassword: "",
+    email: '',
+    password: '',
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    // Handle page logic here
-    console.log("page attempt:", formData);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+    if (error) setError('');
+    if (success) setSuccess('');
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+  const validateForm = () => {
+    if (!formData.email || !formData.password) {
+      setError('All fields are required');
+      return false;
+    }
+    if (!/\S+@\S+\.\S+/.test(formData.email)) {
+      setError('Please enter a valid email address');
+      return false;
+    }
+    if (formData.password.length < 6) {
+      setError('Password must be at least 6 characters long');
+      return false;
+    }
+    return true;
+  };
+
+  const handleEmailSignUp = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!validateForm()) return;
+
+    setLoading(true);
+    setError('');
+
+    try {
+      const result: UserCredential = await createUserWithEmailAndPassword(auth,formData.email, formData.password);
+      setSuccess(`Account created successfully! Welcome ${result.user.email}`);
+      setFormData({ email: '', password: '' });
+    } catch (err: any) { 
+      setError(err.message || 'Failed to create account');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOAuthSignUp = async (provider: GoogleAuthProvider | GithubAuthProvider) => {
+    setLoading(true);
+    setError('');
+
+    try {
+      const result = await signInWithPopup(auth, provider);
+      const idToken = await result.user.getIdToken();
+      console.warn(`OAuth Register with ${provider.providerId}: \n USER :`, result.user);
+      console.warn(`OAuth Register with ${provider.providerId}: \n IdToken`, idToken);
+      setSuccess(`Signed up with ${provider.providerId}! Welcome ${result.user.displayName || 'User'}`);
+    } catch (err: any) {
+      setError(err.message || `OAuth sign-up with ${provider.providerId} failed`);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const passwordRequirements = [
@@ -35,8 +87,6 @@ const SignUpPage = () => {
     { met: /[A-Z]/.test(formData.password), text: "One uppercase letter" },
     { met: /[0-9]/.test(formData.password), text: "One number" },
   ];
-
-  const passwordsMatch = formData.password === formData.confirmPassword && formData.confirmPassword.length > 0;
 
   return (
     <div className="min-h-screen bg-gradient-subtle flex items-center justify-center p-4">
@@ -49,7 +99,7 @@ const SignUpPage = () => {
           <p className="text-muted-foreground">Join ContribHub and start tracking your contributions</p>
         </CardHeader>
         <CardContent className="space-y-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleEmailSignUp} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input
@@ -91,7 +141,7 @@ const SignUpPage = () => {
                   )}
                 </Button>
               </div>
-              
+
               {formData.password && (
                 <div className="space-y-1 mt-2">
                   {passwordRequirements.map((req, index) => (
@@ -110,56 +160,15 @@ const SignUpPage = () => {
               )}
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="confirmPassword">Confirm Password</Label>
-              <div className="relative">
-                <Input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type={showConfirmPassword ? "text" : "password"}
-                  placeholder="Confirm your password"
-                  value={formData.confirmPassword}
-                  onChange={handleInputChange}
-                  required
-                  className="bg-background/50 border-border focus:border-primary transition-colors pr-10"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                >
-                  {showConfirmPassword ? (
-                    <EyeOff className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <Eye className="h-4 w-4 text-muted-foreground" />
-                  )}
-                </Button>
-              </div>
-              
-              {formData.confirmPassword && (
-                <div className="flex items-center space-x-2 text-xs mt-1">
-                  {passwordsMatch ? (
-                    <>
-                      <CheckCircle className="h-3 w-3 text-success" />
-                      <span className="text-success">Passwords match</span>
-                    </>
-                  ) : (
-                    <>
-                      <Circle className="h-3 w-3 text-destructive" />
-                      <span className="text-destructive">Passwords don't match</span>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
+            {error && <p className="text-red-500 text-sm">{error}</p>}
+            {success && <p className="text-green-500 text-sm">{success}</p>}
 
-            <Button 
-              type="submit" 
+            <Button
+              type="submit"
               className="w-full bg-gradient-primary border-0 shadow-glow hover:shadow-glow/70 transition-all"
+              disabled={loading}
             >
-              Create Account
+              {loading ? 'Creating Account...' : 'Create Account'}
             </Button>
           </form>
 
@@ -171,19 +180,30 @@ const SignUpPage = () => {
           </div>
 
           <div className="space-y-3">
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="w-full border-border hover:bg-accent/50 transition-colors"
+              onClick={() => handleOAuthSignUp(new GoogleAuthProvider())}
+              disabled={loading}
             >
               <GitBranch className="mr-2 h-4 w-4" />
-              Continue with GitBranch
+              Continue with Google
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full border-border hover:bg-accent/50 transition-colors"
+              onClick={() => handleOAuthSignUp(new GithubAuthProvider())}
+              disabled={loading}
+            >
+              <GitBranch className="mr-2 h-4 w-4" />
+              Continue with GitHub
             </Button>
           </div>
 
           <div className="text-center text-sm">
             <span className="text-muted-foreground">Already have an account? </span>
-            <Link 
-              href="/auth/login" 
+            <Link
+              href="/auth/login"
               className="text-primary hover:text-primary-glow transition-colors font-medium"
             >
               Sign in
