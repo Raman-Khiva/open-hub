@@ -20,6 +20,11 @@ func (h *AuthHandler) Register(ctx *gin.Context) {
 
 	authHeader := ctx.GetHeader("Authorization")
 
+	var userName string
+	if err := ctx.ShouldBindJSON(userName); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	}
+
 	if authHeader == "" {
 		ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 			"error": "Authorization header not provided",
@@ -29,7 +34,7 @@ func (h *AuthHandler) Register(ctx *gin.Context) {
 
 	tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
 
-	user, token, err := h.authService.Register(ctx.Request.Context(), tokenStr)
+	user, token, err := h.authService.Register(ctx.Request.Context(), tokenStr, userName)
 
 	if err != nil {
 		ctx.JSON(http.StatusUnauthorized, gin.H{
