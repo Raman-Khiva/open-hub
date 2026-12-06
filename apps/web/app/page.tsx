@@ -19,10 +19,12 @@ export default function Page() {
           </p>
         </CardHeader>
         <CardContent>
-          <Button render={<Link href="/workspace" />} size="lg" className="w-full sm:w-auto">
+            <Link href="/workspace">
+          <Button size="lg" className="w-full sm:w-auto">
             Open workspace
             <ArrowRightIcon />
           </Button>
+            </Link>
         </CardContent>
       </Card>
     </main>

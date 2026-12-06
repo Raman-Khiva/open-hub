@@ -53,7 +53,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
 
   return (
-    <SidebarProvider>
+    <SidebarProvider className="">
       <Sidebar collapsible="icon" variant="inset">
         <SidebarHeader>
           <div className="flex items-center justify-between rounded-lg border bg-sidebar-accent/30 px-2.5 py-2">

@@ -1,0 +1,5 @@
+
+openhub.com {
+    tls internal
+    reverse_proxy host.docker.internal:3000
+}
