@@ -1,40 +1,92 @@
-import { CalendarIcon, CircleCheckBigIcon, GitPullRequestIcon, MessageSquareTextIcon, TrendingUpIcon } from "lucide-react"
-import { Badge } from "@workspace/ui/components/badge"
+import {
+  CircleAlertIcon,
+  GitMergeIcon,
+  GitPullRequestIcon,
+  HistoryIcon,
+} from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card"
-import { Separator } from "@workspace/ui/components/separator"
-import { contributions } from "../data"
-
-const stateTone: Record<(typeof contributions)[number]["state"], "success" | "warning" | "outline"> = {
-  Merged: "success",
-  Open: "warning",
-  Closed: "outline",
-}
-
-const kindTone: Record<(typeof contributions)[number]["kind"], "default" | "info" | "outline"> = {
-  PR: "default",
-  Review: "info",
-  Issue: "outline",
-}
-
-function daysAgo(iso: string) {
-  const createdAt = new Date(iso).getTime()
-  const now = Date.now()
-  const elapsed = Math.max(0, now - createdAt)
-  return Math.floor(elapsed / (1000 * 60 * 60 * 24))
-}
+import { Card, CardContent } from "@workspace/ui/components/card"
+import { contributions, pluralize, type ContributionEntry } from "../data"
+import { ContributionsExplorer } from "./contributions-explorer"
 
 export default function ContributionsPage() {
-  const mergedCount = contributions.filter((entry) => entry.state === "Merged").length
-  const openCount = contributions.filter((entry) => entry.state === "Open").length
+  const mergedCount = contributions.filter(
+    (entry) => entry.state === "Merged"
+  ).length
+  const finishedCount = contributions.filter(
+    (entry) => entry.state !== "Open"
+  ).length
+  const openCount = contributions.filter(
+    (entry) => entry.state === "Open"
+  ).length
+  const attentionCount = contributions.filter(
+    (entry) => entry.needsAttention
+  ).length
+  const openReviewCount = contributions.filter(
+    (entry) => entry.kind === "Review" && entry.state === "Open"
+  ).length
+  const mergeRate =
+    finishedCount > 0 ? Math.round((mergedCount / finishedCount) * 100) : 0
+
+  const kindCounts = contributions.reduce<
+    Record<ContributionEntry["kind"], number>
+  >((counts, entry) => ({ ...counts, [entry.kind]: counts[entry.kind] + 1 }), {
+    PR: 0,
+    Issue: 0,
+    Review: 0,
+  })
+
+  const stats: {
+    label: string
+    value: number
+    hint: string
+    icon: React.ComponentType<{ className?: string }>
+    tileClassName: string
+    progress?: number
+    progressLabel?: string
+  }[] = [
+    {
+      label: "Total contributions",
+      value: contributions.length,
+      hint: `${pluralize(kindCounts.PR, "PR")} · ${pluralize(kindCounts.Review, "review")} · ${pluralize(kindCounts.Issue, "issue")}`,
+      icon: HistoryIcon,
+      tileClassName: "bg-info/12 text-info-foreground",
+    },
+    {
+      label: "Merged",
+      value: mergedCount,
+      hint: `${mergeRate}% of finished work`,
+      icon: GitMergeIcon,
+      tileClassName: "bg-success/12 text-success-foreground",
+      progress: mergeRate,
+      progressLabel: `${mergeRate}% merge rate`,
+    },
+    {
+      label: "In progress",
+      value: openCount,
+      hint: pluralize(openReviewCount, "open review"),
+      icon: GitPullRequestIcon,
+      tileClassName: "bg-warning/12 text-warning-foreground",
+    },
+    {
+      label: "Needs your action",
+      value: attentionCount,
+      hint: attentionCount > 0 ? "Waiting on you" : "All caught up",
+      icon: CircleAlertIcon,
+      tileClassName: "bg-destructive/12 text-destructive-foreground",
+    },
+  ]
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 md:px-8">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">Your Contribution Workspace</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">
+            Your Contribution Workspace
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Track merged pull requests, active reviews, and issue ownership across all connected repositories.
+            Every PR, review and issue — its current stage, what happens next,
+            and the impact it delivered.
           </p>
         </div>
         <Button size="sm">
@@ -43,68 +95,54 @@ export default function ContributionsPage() {
         </Button>
       </header>
 
-      <div className="mb-5 grid gap-3 md:grid-cols-3">
-        <Card className="ring-1 ring-border/70">
-          <CardContent className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground">Merged this cycle</p>
-              <p className="mt-1 text-2xl font-semibold">{mergedCount}</p>
-            </div>
-            <CircleCheckBigIcon className="size-4 text-success-foreground" />
-          </CardContent>
-        </Card>
-        <Card className="ring-1 ring-border/70">
-          <CardContent className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground">Open reviews</p>
-              <p className="mt-1 text-2xl font-semibold">{openCount}</p>
-            </div>
-            <MessageSquareTextIcon className="size-4 text-info-foreground" />
-          </CardContent>
-        </Card>
-        <Card className="ring-1 ring-border/70">
-          <CardContent className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground">Velocity</p>
-              <p className="mt-1 text-2xl font-semibold">+27%</p>
-            </div>
-            <TrendingUpIcon className="size-4 text-warning-foreground" />
-          </CardContent>
-        </Card>
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map((stat) => {
+          const Icon = stat.icon
+          return (
+            <Card
+              key={stat.label}
+              size="sm"
+              className="bg-gradient-to-br from-card to-card/50 ring-1 ring-border/70"
+            >
+              <CardContent className="flex flex-1 flex-col gap-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs text-muted-foreground">
+                      {stat.label}
+                    </p>
+                    <p className="mt-1 text-2xl font-semibold tabular-nums">
+                      {stat.value}
+                    </p>
+                  </div>
+                  <div className={`rounded-md p-2 ${stat.tileClassName}`}>
+                    <Icon className="size-4" />
+                  </div>
+                </div>
+                <div className="mt-auto space-y-2">
+                  <p className="text-xs text-muted-foreground">{stat.hint}</p>
+                  {stat.progress !== undefined ? (
+                    <div
+                      className="h-1.5 overflow-hidden rounded-full bg-muted"
+                      role="progressbar"
+                      aria-valuenow={stat.progress}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label={stat.progressLabel ?? `${stat.progress}%`}
+                    >
+                      <div
+                        className="h-full rounded-full bg-success"
+                        style={{ width: `${stat.progress}%` }}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              </CardContent>
+            </Card>
+          )
+        })}
       </div>
 
-      <Card className="ring-1 ring-border/70">
-        <CardHeader>
-          <CardTitle className="text-base">Recent Activity</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {contributions.map((entry, index) => (
-            <div key={entry.id}>
-              <article className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px] md:items-center">
-                <div className="space-y-2">
-                  <div className="flex flex-wrap gap-2">
-                    <Badge variant={kindTone[entry.kind]}>{entry.kind}</Badge>
-                    <Badge variant={stateTone[entry.state]}>{entry.state}</Badge>
-                  </div>
-                  <h3 className="font-medium leading-snug">{entry.title}</h3>
-                  <p className="text-sm text-muted-foreground">{entry.impact}</p>
-                </div>
-                <div className="space-y-1 text-sm">
-                  <p className="font-mono text-xs text-muted-foreground">
-                    {entry.org}/{entry.repo}
-                  </p>
-                  <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                    <CalendarIcon className="size-3.5" />
-                    {daysAgo(entry.createdAt)}d ago
-                  </p>
-                  {entry.linesChanged ? <p className="text-xs text-muted-foreground">{entry.linesChanged}</p> : null}
-                </div>
-              </article>
-              {index < contributions.length - 1 ? <Separator className="mt-4" /> : null}
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      <ContributionsExplorer />
     </section>
   )
 }

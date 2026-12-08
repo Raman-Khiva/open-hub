@@ -1,6 +1,6 @@
 
 
-
+name: openhub
 
 
 services:
@@ -15,6 +15,18 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  postgres:
+    image: postgres:17
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: openhub
+      POSTGRES_PASSWORD: ${OPENHUB_POSTGRES_PASSWORD}
+      POSTGRES_DB: openhub
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
 
 volumes:
   caddy_data:
+  postgres_data:

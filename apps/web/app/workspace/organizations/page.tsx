@@ -1,28 +1,85 @@
-import { Building2Icon, CircleAlertIcon, GitForkIcon, RefreshCwIcon, ShieldCheckIcon, StarIcon } from "lucide-react"
-import { Badge } from "@workspace/ui/components/badge"
+import {
+  Building2Icon,
+  CircleDotIcon,
+  GitForkIcon,
+  RefreshCwIcon,
+  ShieldCheckIcon,
+} from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card"
-import { Separator } from "@workspace/ui/components/separator"
-import { repositories } from "../data"
-
-function minutesAgo(iso: string) {
-  const syncedAt = new Date(iso).getTime()
-  const now = Date.now()
-  const elapsed = Math.max(0, now - syncedAt)
-  return Math.floor(elapsed / (1000 * 60))
-}
+import { Card, CardContent } from "@workspace/ui/components/card"
+import { formatCount, orgDisplayName, repositories } from "../data"
+import { OrganizationsExplorer } from "./organizations-explorer"
 
 export default function OrganizationsPage() {
   const tracked = repositories.length
   const watching = repositories.filter((repo) => repo.watching).length
+  const paused = tracked - watching
+  const totalOpenIssues = repositories.reduce(
+    (total, repo) => total + repo.openIssues,
+    0
+  )
+
+  const orgProjectCounts = new Map<string, number>()
+  for (const repo of repositories) {
+    orgProjectCounts.set(repo.org, (orgProjectCounts.get(repo.org) ?? 0) + 1)
+  }
+  const topOrg = [...orgProjectCounts.entries()].sort((a, b) => b[1] - a[1])[0]
+  const topOrgHint = topOrg
+    ? `${orgDisplayName(topOrg[0])} · ${topOrg[1]} project${topOrg[1] === 1 ? "" : "s"}`
+    : "No organizations connected"
+
+  const stats: {
+    label: string
+    value: number
+    hint: string
+    icon: React.ComponentType<{ className?: string }>
+    tileClassName: string
+    progress?: number
+  }[] = [
+    {
+      label: "Organizations",
+      value: orgProjectCounts.size,
+      hint: topOrgHint,
+      icon: Building2Icon,
+      tileClassName: "bg-info/12 text-info-foreground",
+    },
+    {
+      label: "Tracked projects",
+      value: tracked,
+      hint: `Across ${orgProjectCounts.size} organizations`,
+      icon: GitForkIcon,
+      tileClassName: "bg-warning/12 text-warning-foreground",
+    },
+    {
+      label: "Watch enabled",
+      value: watching,
+      hint: `${paused} paused`,
+      icon: ShieldCheckIcon,
+      tileClassName: "bg-success/12 text-success-foreground",
+      progress: tracked > 0 ? Math.round((watching / tracked) * 100) : 0,
+    },
+    {
+      label: "Open issues",
+      value: totalOpenIssues,
+      hint:
+        tracked > 0
+          ? `${formatCount(Math.round(totalOpenIssues / tracked))} avg per project`
+          : "No tracked projects",
+      icon: CircleDotIcon,
+      tileClassName: "bg-destructive/12 text-destructive-foreground",
+    },
+  ]
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 md:px-8">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">Organizations and Repositories</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">
+            Organizations and Repositories
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage connected organizations, watch repositories, and control where issue recommendations are sourced.
+            Projects you track across connected organizations — watch status,
+            health and sync controls.
           </p>
         </div>
         <div className="flex gap-2">
@@ -37,74 +94,54 @@ export default function OrganizationsPage() {
         </div>
       </header>
 
-      <div className="mb-5 grid gap-3 md:grid-cols-3">
-        <Card className="ring-1 ring-border/70">
-          <CardContent className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground">Tracked repositories</p>
-              <p className="mt-1 text-2xl font-semibold">{tracked}</p>
-            </div>
-            <GitForkIcon className="size-4 text-info-foreground" />
-          </CardContent>
-        </Card>
-        <Card className="ring-1 ring-border/70">
-          <CardContent className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground">Watch enabled</p>
-              <p className="mt-1 text-2xl font-semibold">{watching}</p>
-            </div>
-            <ShieldCheckIcon className="size-4 text-success-foreground" />
-          </CardContent>
-        </Card>
-        <Card className="ring-1 ring-border/70">
-          <CardContent className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground">Needs attention</p>
-              <p className="mt-1 text-2xl font-semibold">1</p>
-            </div>
-            <CircleAlertIcon className="size-4 text-warning-foreground" />
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="ring-1 ring-border/70">
-        <CardHeader>
-          <CardTitle className="text-base">Repository Controls</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {repositories.map((repo, index) => (
-            <div key={repo.id}>
-              <article className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-                <div>
-                  <p className="font-medium leading-tight">
-                    {repo.org}/{repo.repo}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {repo.language} · {repo.openIssues} open issues · synced {minutesAgo(repo.syncedAt)}m ago
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Badge variant="outline">{repo.language}</Badge>
-                    <Badge variant={repo.watching ? "success" : "outline"}>{repo.watching ? "Watching" : "Paused"}</Badge>
-                    <Badge variant="info">
-                      <StarIcon className="size-3" />
-                      {repo.stars}
-                    </Badge>
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map((stat) => {
+          const Icon = stat.icon
+          return (
+            <Card
+              key={stat.label}
+              size="sm"
+              className="bg-gradient-to-br from-card to-card/50 ring-1 ring-border/70"
+            >
+              <CardContent className="flex flex-1 flex-col gap-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs text-muted-foreground">
+                      {stat.label}
+                    </p>
+                    <p className="mt-1 text-2xl font-semibold tabular-nums">
+                      {formatCount(stat.value)}
+                    </p>
+                  </div>
+                  <div className={`rounded-md p-2 ${stat.tileClassName}`}>
+                    <Icon className="size-4" />
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Button size="sm" variant="outline">
-                    Configure
-                  </Button>
-                  <Button size="sm" variant={repo.watching ? "ghost" : "default"}>
-                    {repo.watching ? "Pause" : "Watch"}
-                  </Button>
+                <div className="mt-auto space-y-2">
+                  <p className="text-xs text-muted-foreground">{stat.hint}</p>
+                  {stat.progress !== undefined ? (
+                    <div
+                      className="h-1.5 overflow-hidden rounded-full bg-muted"
+                      role="progressbar"
+                      aria-valuenow={stat.progress}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label={`${stat.progress}% of projects watched`}
+                    >
+                      <div
+                        className="h-full rounded-full bg-success"
+                        style={{ width: `${stat.progress}%` }}
+                      />
+                    </div>
+                  ) : null}
                 </div>
-              </article>
-              {index < repositories.length - 1 ? <Separator className="mt-4" /> : null}
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+              </CardContent>
+            </Card>
+          )
+        })}
+      </div>
+
+      <OrganizationsExplorer />
     </section>
   )
 }

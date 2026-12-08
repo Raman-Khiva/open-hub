@@ -1,7 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"net/http"
+
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -28,7 +33,7 @@ var DefaultLabels = []string{
 // GSoC-relevant repos, so run once and check the "not found" warnings.
 // Not listed on purpose: Debian (GitLab/Salsa) and Wikimedia (Gerrit/Phabricator)
 // are not on GitHub, and ML4Sci works from idea pages rather than issues.
-// target repos
+// target repos list
 var TargetRepos = []Org{
 	{Name: "CNCF", Repos: []Repo{
 		{Owner: "argoproj", Name: "argo-cd"},
@@ -121,12 +126,122 @@ func getRepos(c *gin.Context) {
 	c.JSON(http.StatusOK, TargetRepos)
 }
 
+// fetch issues from github
+func fetchIssues(c *gin.Context) {
+	payload := map[string]any{
+		"query": `query{
+		 	repository(name : "prometheus", owner : "prometheus"){
+					issues(states: OPEN){
+						totalCount
+					}
+					languages(first : 20, orderBy:{field : SIZE, direction : DESC}){
+						totalSize
+						edges{
+							size
+							node{
+							  name
+							  color
+							}
+						}
+					}
+
+			}
+
+			}
+		`,
+	}
+
+	json, err := json.Marshal(payload)
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+	}
+
+	req, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewReader(json))
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer ")
+
+	client := &http.Client{
+		Timeout: time.Second * 10,
+	}
+
+	res, err := client.Do(req)
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+	}
+
+	data, err := io.ReadAll(res.Body)
+
+	if err != nil {
+
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+	}
+
+	defer res.Body.Close()
+
+	c.Data(http.StatusOK, "application/json", data)
+
+}
+
+// callgithub
+func callGithub(c *gin.Context) {
+
+	payload := map[string]any{
+		"query": `query {
+			repository(name:"openwisp-radius", owner:"openwisp"){
+				name
+			 	description
+				forkCount
+			}}`,
+	}
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		println("error while json marshalling body")
+	}
+
+	req, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer ")
+
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+	}
+
+	res, err := client.Do(req)
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"Error": "Erron from github request",
+		})
+	}
+
+	defer res.Body.Close()
+
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		return
+	}
+
+	c.Data(http.StatusOK, "application/json", data)
+}
+
 func main() {
 	println("Hi there, here we go!")
 
 	router := gin.Default()
 
 	router.GET("/repos", getRepos)
+	router.GET("/repos/details", callGithub)
+	router.GET("/repos/issues", fetchIssues)
 
 	router.GET("/ping", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
