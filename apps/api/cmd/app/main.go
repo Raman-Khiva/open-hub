@@ -2,12 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
+	"os"
 
 	"time"
 
+	"github.com/Raman-Khiva/openhub/internal/database"
 	"github.com/gin-gonic/gin"
 )
 
@@ -234,8 +238,22 @@ func callGithub(c *gin.Context) {
 	c.Data(http.StatusOK, "application/json", data)
 }
 
+var queries *database.Queries
+
+// function main fucntion
 func main() {
-	println("Hi there, here we go!")
+
+	// create context
+	ctx := context.Background()
+
+	// connect database connect db connect
+	pool, err := database.ConnectDB(ctx, os.Getenv("OPENHUB_DATABASE_URL"))
+
+	if err != nil {
+		log.Fatal(err)
+	}
+	// initialize database queries
+	queries = database.New(pool)
 
 	router := gin.Default()
 
