@@ -8,6 +8,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Issue struct {
+	ID     pgtype.UUID `json:"id"`
+	Title  string      `json:"title"`
+	Url    pgtype.Text `json:"url"`
+	Author pgtype.Text `json:"author"`
+	RepoID pgtype.UUID `json:"repoId"`
+}
+
 type Repo struct {
 	ID           pgtype.UUID        `json:"id"`
 	Name         string             `json:"name"`

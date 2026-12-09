@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
 	"time"
 
@@ -141,69 +144,69 @@ func getRepos(c *gin.Context) {
 }
 
 // fetch issues from github
-func fetchIssues(c *gin.Context) {
-	payload := map[string]any{
-		"query": `query{
-		 	repository(name : "prometheus", owner : "prometheus"){
-					issues(states: OPEN){
-						totalCount
-					}
-					languages(first : 20, orderBy:{field : SIZE, direction : DESC}){
-						totalSize
-						edges{
-							size
-							node{
-							  name
-							  color
-							}
-						}
-					}
+// func fetchIssues(c *gin.Context) {
+// 	payload := map[string]any{
+// 		"query": `query{
+// 		 	repository(name : "prometheus", owner : "prometheus"){
+// 					issues(states: OPEN){
+// 						totalCount
+// 					}
+// 					languages(first : 20, orderBy:{field : SIZE, direction : DESC}){
+// 						totalSize
+// 						edges{
+// 							size
+// 							node{
+// 							  name
+// 							  color
+// 							}
+// 						}
+// 					}
 
-			}
+// 			}
 
-			}
-		`,
-	}
+// 			}
+// 		`,
+// 	}
 
-	json, err := json.Marshal(payload)
+// 	json, err := json.Marshal(payload)
 
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": err.Error(),
-		})
-	}
+// 	if err != nil {
+// 		c.JSON(http.StatusInternalServerError, gin.H{
+// 			"error": err.Error(),
+// 		})
+// 	}
 
-	req, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewReader(json))
+// 	req, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewReader(json))
 
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer ")
+// 	req.Header.Set("Content-Type", "application/json")
+// 	req.Header.Set("Authorization", "Bearer ")
 
-	client := &http.Client{
-		Timeout: time.Second * 10,
-	}
+// 	client := &http.Client{
+// 		Timeout: time.Second * 10,
+// 	}
 
-	res, err := client.Do(req)
+// 	res, err := client.Do(req)
 
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": err.Error(),
-		})
-	}
+// 	if err != nil {
+// 		c.JSON(http.StatusInternalServerError, gin.H{
+// 			"error": err.Error(),
+// 		})
+// 	}
 
-	data, err := io.ReadAll(res.Body)
+// 	data, err := io.ReadAll(res.Body)
 
-	if err != nil {
+// 	if err != nil {
 
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": err.Error(),
-		})
-	}
+// 		c.JSON(http.StatusInternalServerError, gin.H{
+// 			"error": err.Error(),
+// 		})
+// 	}
 
-	defer res.Body.Close()
+// 	defer res.Body.Close()
 
-	c.Data(http.StatusOK, "application/json", data)
+// 	c.Data(http.StatusOK, "application/json", data)
 
-}
+// }
 
 // callgithub
 func callGithub(c *gin.Context) {
@@ -250,6 +253,94 @@ func callGithub(c *gin.Context) {
 
 var Queries *database.Queries
 
+// function fetch issues function
+func fetchIssues() ([]byte, error) {
+
+	ctx := context.Background()
+
+	repos, err := Queries.GetRepos(ctx)
+
+	if err != nil {
+		return nil, err
+	}
+
+	var raw_query strings.Builder
+
+	raw_query.WriteString("query {\n")
+
+	for i, repo := range repos[:3] {
+		fmt.Fprintf(&raw_query, `
+			repo%d: repository(name: %q, owner: %q){
+				issues(first:10, states: OPEN){
+					nodes {
+					id
+					title
+					body
+					url
+					state
+					createdAt
+					updatedAt
+					}
+					pageInfo{
+					hasNextPage
+					endCursor
+					}
+				}
+			}
+		`, i, repo.Name, repo.Owner)
+	}
+
+	raw_query.WriteString("}")
+
+	payload := map[string]any{
+		"query": raw_query.String(),
+	}
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewReader(body))
+
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", os.Getenv("GITHUB_AUTH_TOKEN")))
+
+	client := &http.Client{
+		Timeout: time.Second * 20,
+	}
+
+	res, err := client.Do(req)
+
+	if err != nil {
+		return nil, err
+	}
+
+	data, err := io.ReadAll(res.Body)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if res.StatusCode/100 != 2 {
+		return nil, errors.New(string(data))
+	}
+	defer res.Body.Close()
+
+	// var issues map[string]any
+
+	// err = json.Unmarshal(data, &issues)
+
+	// if err != nil {
+	// 	return nil, err
+	// }
+	return data, nil
+}
+
 // function main fucntion
 func main() {
 
@@ -262,6 +353,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+
 	// initialize database queries
 	Queries = database.New(pool)
 
@@ -270,7 +362,21 @@ func main() {
 	router.Use(cors.Default())
 	router.GET("/repos", getRepos)
 	router.GET("/repos/details", callGithub)
-	router.GET("/repos/issues", fetchIssues)
+	router.GET("/issues", func(c *gin.Context) {
+
+		// call fetch issues
+		issues, err := fetchIssues()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": err.Error(),
+			})
+			log.Fatal(err)
+		}
+
+		c.Data(http.StatusOK, "application/json", issues)
+
+	})
+	// router.GET("/repos/issues", fetchIssues)
 
 	router.GET("/ping", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
