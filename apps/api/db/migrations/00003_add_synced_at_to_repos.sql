@@ -1,0 +1,7 @@
+-- +goose Up
+ALTER TABLE repos
+ADD COLUMN synced_at TIMESTAMPTZ NOT NULL DEFAULT '2026-07-01T00:00:00Z';
+
+-- +goose Down
+ALTER TABLE repos
+DROP COLUMN synced_at;

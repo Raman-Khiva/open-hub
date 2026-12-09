@@ -5,3 +5,8 @@ VALUES ($1, $2, $3);
 
 -- name: GetRepos :many
 SELECT * FROM repos;
+
+-- name: UpdateSyncedAT :exec
+UPDATE repos
+SET synced_at = $1
+Where id=$2;

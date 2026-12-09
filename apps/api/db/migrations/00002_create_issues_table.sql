@@ -10,9 +10,9 @@ CREATE TABLE issues(
     author  TEXT,
     body    TEXT,
 
-    closed_at  TIMESTAMPZ,
-    created_at TIMESTAMPZ NOT NULL,
-    updated_at TIMESTAMPZ NOT NULL,
+    closed_at  TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL,
 
     repo_id  UUID NOT NULL REFERENCES repos(id) on DELETE CASCADE
 

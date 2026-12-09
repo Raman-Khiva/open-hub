@@ -28,7 +28,7 @@ func (q *Queries) CreateRepo(ctx context.Context, arg CreateRepoParams) error {
 }
 
 const getRepos = `-- name: GetRepos :many
-SELECT id, name, owner, organisation, created_at, updated_at FROM repos
+SELECT id, name, owner, organisation, created_at, updated_at, synced_at FROM repos
 `
 
 func (q *Queries) GetRepos(ctx context.Context) ([]Repo, error) {
@@ -47,6 +47,7 @@ func (q *Queries) GetRepos(ctx context.Context) ([]Repo, error) {
 			&i.Organisation,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SyncedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -56,4 +57,20 @@ func (q *Queries) GetRepos(ctx context.Context) ([]Repo, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateSyncedAT = `-- name: UpdateSyncedAT :exec
+UPDATE repos
+SET synced_at = $1
+Where id=$2
+`
+
+type UpdateSyncedATParams struct {
+	SyncedAt pgtype.Timestamptz `json:"syncedAt"`
+	ID       pgtype.UUID        `json:"id"`
+}
+
+func (q *Queries) UpdateSyncedAT(ctx context.Context, arg UpdateSyncedATParams) error {
+	_, err := q.db.Exec(ctx, updateSyncedAT, arg.SyncedAt, arg.ID)
+	return err
 }

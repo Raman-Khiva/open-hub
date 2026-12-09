@@ -1,4 +1,4 @@
-.PHONY: migrate-up migrate-down generate-sqlc go-air start
+.PHONY: migrate-up migrate-down migrate-create generate-sqlc go-air start
 
 migrate-up:
 	goose -dir db/migrations postgres ${OPENHUB_DATABASE_URL} up
@@ -6,8 +6,12 @@ migrate-up:
 migrate-down:
 	goose -dir db/migrations postgres ${OPENHUB_DATABASE_URL} down
 
-generate-sqlc:
+migrate-create:
 	goose -dir db/migrations create -s "$(wordlist 2, $(words $(MAKECMDGOALS)), $(MAKECMDGOALS))" sql
+
+
+generate-sqlc:
+	sqlc generate
 
 go-air:
 	go tool air

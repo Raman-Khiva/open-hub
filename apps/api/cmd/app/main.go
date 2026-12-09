@@ -17,6 +17,8 @@ import (
 	"github.com/Raman-Khiva/openhub/internal/database"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgtype"
+	"resty.dev/v3"
 )
 
 // repo struct
@@ -253,92 +255,196 @@ func callGithub(c *gin.Context) {
 
 var Queries *database.Queries
 
+// github issue struct
+type GitHubIssue struct {
+	ID     string `json:"id"`
+	Number int32  `json:"number"`
+	Title  string `json:"title"`
+	URL    string `json:"url"`
+	State  string `json:"state"`
+	Body   string `json:"body"`
+	Author *struct {
+		Login string `json:"login"`
+	} `json:"author"`
+	ClosedAt  *time.Time `json:"closedAt"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+}
+
+// map github issue to database issue
+func mapGithubToDBIssue(githubIssue GitHubIssue, repoId pgtype.UUID) database.CreateManyIssuesParams {
+
+	result := database.CreateManyIssuesParams{
+		RepoID:   repoId,
+		GithubID: githubIssue.ID,
+		Number:   githubIssue.Number,
+		Title:    githubIssue.Title,
+		Url:      githubIssue.URL,
+		State:    githubIssue.State,
+		CreatedAt: pgtype.Timestamptz{
+			Time:  githubIssue.CreatedAt,
+			Valid: true,
+		},
+		UpdatedAt: pgtype.Timestamptz{
+			Time:  githubIssue.UpdatedAt,
+			Valid: true,
+		},
+		Body: pgtype.Text{
+			String: githubIssue.Body,
+			Valid:  true,
+		},
+	}
+
+	if githubIssue.Author != nil {
+		result.Author = pgtype.Text{
+			String: githubIssue.Author.Login,
+			Valid:  true,
+		}
+	}
+
+	// end map github issues to db issues end
+	if githubIssue.ClosedAt != nil {
+		result.ClosedAt = pgtype.Timestamptz{
+			Time:  *githubIssue.ClosedAt,
+			Valid: true,
+		}
+	}
+
+	return result
+
+}
+
+// extra structs
+type GraphQLResponse struct {
+	Data map[string]Repository `json:"data"`
+}
+
+type Repository struct {
+	Issues IssueConnection `json:"issues"`
+}
+
+type IssueConnection struct {
+	Nodes []GitHubIssue `json:"nodes"`
+}
+
+// insert issues into db
+func insertIssuesToDB(params []database.CreateManyIssuesParams) (int64, error) {
+	ctx := context.Background()
+	count, err := Queries.CreateManyIssues(ctx, params)
+	if err != nil {
+		return 0, err
+	}
+
+	return count, nil
+}
+
+func responseToDBParamas(res *GraphQLResponse, repoMap map[string]pgtype.UUID) []database.CreateManyIssuesParams {
+
+	var paramsSlice []database.CreateManyIssuesParams
+	for alias, repo := range res.Data {
+		for _, issue := range repo.Issues.Nodes {
+			params := mapGithubToDBIssue(issue, repoMap[alias])
+			paramsSlice = append(paramsSlice, params)
+		}
+	}
+
+	return paramsSlice
+}
+
 // function fetch issues function
-func fetchIssues() ([]byte, error) {
+func fetchIssuesFromGithub() (int64, error) {
 
 	ctx := context.Background()
 
 	repos, err := Queries.GetRepos(ctx)
-
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 
 	var raw_query strings.Builder
 
 	raw_query.WriteString("query {\n")
 
+	repoMap := make(map[string]pgtype.UUID)
 	for i, repo := range repos[:3] {
+		alias := fmt.Sprintf("repo%d", i)
+		repoMap[alias] = repo.ID
+
 		fmt.Fprintf(&raw_query, `
-			repo%d: repository(name: %q, owner: %q){
-				issues(first:10, states: OPEN, filterBy: {since: "2026-07-01T00:00:00Z"} , orderBy:{field : UPDATED_AT , direction: DESC}){
+			%s: repository(name: %q, owner: %q){
+			    				issues(first:10, states: OPEN, filterBy: {since: %q} , orderBy:{field : UPDATED_AT , direction: DESC}){
 					nodes {
 					id
 					title
+					number
 					body
 					url
 					state
 					createdAt
 					updatedAt
+					closedAt
+					author{
+					login
+
 					}
-					pageInfo{
-					hasNextPage
-					endCursor
 					}
+
 				}
 			}
-		`, i, repo.Name, repo.Owner)
+		`, alias, repo.Name, repo.Owner, repo.SyncedAt.Time.UTC().Format(time.RFC3339))
 	}
 
 	raw_query.WriteString("}")
 
-	payload := map[string]any{
-		"query": raw_query.String(),
-	}
+	client := resty.New()
+	defer client.Close()
 
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewReader(body))
-
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", os.Getenv("GITHUB_AUTH_TOKEN")))
-
-	client := &http.Client{
-		Timeout: time.Second * 20,
-	}
-
-	res, err := client.Do(req)
+	syncedAt := time.Now()
+	res, err := client.R().
+		SetAuthToken(os.Getenv("GITHUB_AUTH_TOKEN")).
+		SetHeader("Content-Type", "application/json").
+		SetBody(map[string]string{
+			"query": raw_query.String(),
+		}).
+		Post("https://api.github.com/graphql")
 
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 
-	data, err := io.ReadAll(res.Body)
+	if res.IsStatusFailure() {
+		return 0, errors.New("error from github")
+	}
 
+	//end fetch issues end
+	log.Println(res.String())
+	if res.StatusCode()/100 != 2 {
+		return 0, errors.New(res.String())
+	}
+
+	var response GraphQLResponse
+
+	err = json.Unmarshal(res.Bytes(), &response)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 
-	if res.StatusCode/100 != 2 {
-		return nil, errors.New(string(data))
+	paramsSlice := responseToDBParamas(&response, repoMap)
+	count, err := insertIssuesToDB(paramsSlice)
+	if err != nil {
+		return 0, err
 	}
-	defer res.Body.Close()
 
-	// var issues map[string]any
+	for _, id := range repoMap {
+		err := Queries.UpdateSyncedAT(ctx, database.UpdateSyncedATParams{SyncedAt: pgtype.Timestamptz{Time: syncedAt, Valid: true}, ID: id})
 
-	// err = json.Unmarshal(data, &issues)
+		if err != nil {
+			return 0, err
+		}
+	}
+	log.Printf("inserted %d issues into database", count)
+	return count, nil
 
-	// if err != nil {
-	// 	return nil, err
-	// }
-	return data, nil
 }
 
 // function main fucntion
@@ -357,25 +463,33 @@ func main() {
 	// initialize database queries
 	Queries = database.New(pool)
 
+	count, err := fetchIssuesFromGithub()
+
+	if err != nil {
+		log.Println("Error while fetching issues from github")
+		log.Fatal(err)
+	}
+	log.Printf("%d new issues fetched from github and saved to database", count)
+
 	router := gin.Default()
 
 	router.Use(cors.Default())
 	router.GET("/repos", getRepos)
 	router.GET("/repos/details", callGithub)
-	router.GET("/issues", func(c *gin.Context) {
+	// router.GET("/issues", func(c *gin.Context) {
 
-		// call fetch issues
-		issues, err := fetchIssues()
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": err.Error(),
-			})
-			log.Fatal(err)
-		}
+	// 	// call fetch issues
+	// 	issues, err := fetchIssues()
+	// 	if err != nil {
+	// 		c.JSON(http.StatusInternalServerError, gin.H{
+	// 			"error": err.Error(),
+	// 		})
+	// 		log.Fatal(err)
+	// 	}
+	// 	// c.JSON(http.StatusOK, issues)
+	// 	c.Data(http.StatusOK, "application/json", issues)
 
-		c.Data(http.StatusOK, "application/json", issues)
-
-	})
+	// })
 	// router.GET("/repos/issues", fetchIssues)
 
 	router.GET("/ping", func(c *gin.Context) {

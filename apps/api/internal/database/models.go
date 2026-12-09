@@ -9,11 +9,18 @@ import (
 )
 
 type Issue struct {
-	ID     pgtype.UUID `json:"id"`
-	Title  string      `json:"title"`
-	Url    pgtype.Text `json:"url"`
-	Author pgtype.Text `json:"author"`
-	RepoID pgtype.UUID `json:"repoId"`
+	ID        pgtype.UUID        `json:"id"`
+	GithubID  string             `json:"githubId"`
+	Number    int32              `json:"number"`
+	Title     string             `json:"title"`
+	Url       string             `json:"url"`
+	State     string             `json:"state"`
+	Author    pgtype.Text        `json:"author"`
+	Body      pgtype.Text        `json:"body"`
+	ClosedAt  pgtype.Timestamptz `json:"closedAt"`
+	CreatedAt pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt pgtype.Timestamptz `json:"updatedAt"`
+	RepoID    pgtype.UUID        `json:"repoId"`
 }
 
 type Repo struct {
@@ -23,4 +30,5 @@ type Repo struct {
 	Organisation pgtype.Text        `json:"organisation"`
 	CreatedAt    pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt    pgtype.Timestamptz `json:"updatedAt"`
+	SyncedAt     pgtype.Timestamptz `json:"syncedAt"`
 }
