@@ -271,7 +271,7 @@ func fetchIssues() ([]byte, error) {
 	for i, repo := range repos[:3] {
 		fmt.Fprintf(&raw_query, `
 			repo%d: repository(name: %q, owner: %q){
-				issues(first:10, states: OPEN){
+				issues(first:10, states: OPEN, filterBy: {since: "2026-07-01T00:00:00Z"} , orderBy:{field : UPDATED_AT , direction: DESC}){
 					nodes {
 					id
 					title
