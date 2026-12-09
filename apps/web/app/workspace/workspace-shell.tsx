@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation"
 import {
   BellIcon,
   BriefcaseBusinessIcon,
-  Building2Icon,
   CompassIcon,
   FolderGit2Icon,
   PlusIcon,
@@ -40,8 +39,8 @@ const primaryNavigation = [
   },
   {
     href: "/workspace/organizations",
-    label: "Organizations & Repos",
-    icon: Building2Icon,
+    label: "Repositories",
+    icon: FolderGit2Icon,
   },
 ]
 
@@ -53,8 +52,7 @@ const integrations = [
 
 function pageTitle(pathname: string) {
   if (pathname === "/workspace/contributions") return "My Contributions"
-  if (pathname === "/workspace/organizations")
-    return "Organizations & Repositories"
+  if (pathname === "/workspace/organizations") return "Repositories"
   return "Issue Feed"
 }
 

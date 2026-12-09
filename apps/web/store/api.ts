@@ -8,5 +8,5 @@ export const api = createApi({
     baseUrl : process.env.NEXT_PUBLIC_BACKEND_URL,
   })
   , endpoints: () => ({}),
-  tagTypes : [],
+  tagTypes : ["Repos"],
 })

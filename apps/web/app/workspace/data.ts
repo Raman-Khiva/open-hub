@@ -55,10 +55,12 @@ export function contributionStageLabel(entry: ContributionEntry): string {
   return CONTRIBUTION_STAGES[entry.kind][entry.stageIndex] ?? "Open"
 }
 
-export type RepositoryEntry = {
+// repo type
+export type Repo = {
   id: number
   org: string
-  repo: string
+  name: string
+  owner: string
   description: string
   language: string
   stars: number
@@ -81,8 +83,8 @@ const DISPLAY_OVERRIDES: Record<string, string> = {
   "node.js": "Node.js",
 }
 
-export function prettifySlug(slug: string): string {
-  const override = DISPLAY_OVERRIDES[slug.toLowerCase()]
+export function prettifySlug(slug: string = "org_name"): string {
+  const override = DISPLAY_OVERRIDES[slug?.toLowerCase()]
   if (override) return override
   return slug
     .split(/[-_]/)
@@ -104,7 +106,7 @@ const ORG_DISPLAY_NAMES: Record<string, string> = {
   prometheus: "Prometheus",
 }
 
-export function orgDisplayName(org: string): string {
+export function orgDisplayName(org: string = "org_name"): string {
   return ORG_DISPLAY_NAMES[org.toLowerCase()] ?? prettifySlug(org)
 }
 
@@ -130,21 +132,19 @@ function knownProject(org: string, repo: string) {
   return KNOWN_PROJECTS[`${org}/${repo}`.toLowerCase()]
 }
 
-export function projectDisplayName(
-  entry: Pick<RepositoryEntry, "org" | "repo">
-): string {
-  return knownProject(entry.org, entry.repo)?.name ?? prettifySlug(entry.repo)
+export function projectDisplayName(entry: Pick<Repo, "org" | "name">): string {
+  return knownProject(entry.org, entry.name)?.name ?? prettifySlug(entry.name)
 }
 
 export function projectLogoUrl(
-  entry: Pick<RepositoryEntry, "org" | "repo">
+  entry: Pick<Repo, "org" | "name">
 ): string | undefined {
-  const logoSlug = knownProject(entry.org, entry.repo)?.logoSlug
+  const logoSlug = knownProject(entry.org, entry.name)?.logoSlug
   return logoSlug ? `https://cdn.simpleicons.org/${logoSlug}` : undefined
 }
 
-export function isPopularProject(entry: RepositoryEntry): boolean {
-  return Boolean(knownProject(entry.org, entry.repo)) || entry.stars >= 10000
+export function isPopularProject(entry: Repo): boolean {
+  return Boolean(knownProject(entry.org, entry.name)) || entry.stars >= 10000
 }
 
 export function orgAvatarUrl(org: string): string {
@@ -410,11 +410,12 @@ export const contributions: ContributionEntry[] = [
   },
 ]
 
-export const repositories: RepositoryEntry[] = [
+export const repositories: Repo[] = [
   {
     id: 1,
     org: "open-hub",
-    repo: "web",
+    owner: "open-hub",
+    name: "web",
     description:
       "Open Hub web app — personalized open-source issue feed and contribution workspace.",
     language: "TypeScript",
@@ -429,7 +430,8 @@ export const repositories: RepositoryEntry[] = [
   {
     id: 2,
     org: "open-hub",
-    repo: "api",
+    owner: "open-hub",
+    name: "api",
     description:
       "Recommendation API — issue matching, ranking endpoints and GitHub sync workers.",
     language: "TypeScript",
@@ -444,7 +446,8 @@ export const repositories: RepositoryEntry[] = [
   {
     id: 3,
     org: "open-hub",
-    repo: "ranking",
+    owner: "open-hub",
+    name: "ranking",
     description:
       "Ranking models that diversify issue recommendations and cut duplicates.",
     language: "Python",
@@ -459,7 +462,8 @@ export const repositories: RepositoryEntry[] = [
   {
     id: 4,
     org: "open-hub",
-    repo: "docs",
+    owner: "open-hub",
+    name: "docs",
     description:
       "Contributor guides, triage workflow and label taxonomy documentation.",
     language: "MDX",
@@ -474,7 +478,8 @@ export const repositories: RepositoryEntry[] = [
   {
     id: 5,
     org: "prometheus",
-    repo: "prometheus",
+    owner: "prometheus",
+    name: "prometheus",
     description: "The Prometheus monitoring system and time series database.",
     language: "Go",
     stars: 59400,
@@ -488,7 +493,8 @@ export const repositories: RepositoryEntry[] = [
   {
     id: 6,
     org: "kubernetes",
-    repo: "kubernetes",
+    owner: "kubernetes",
+    name: "kubernetes",
     description:
       "Production-grade container orchestration — deployment, scaling and management.",
     language: "Go",

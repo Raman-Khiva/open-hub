@@ -55,42 +55,53 @@ import {
   projectMonogram,
   repositories,
   timeAgo,
-  type RepositoryEntry,
+  type Repo,
 } from "../data"
+import { useGetReposQuery } from "@/features/repos/repos.api"
+import { RepositoriesListSkeleton } from "../skeletons"
 
 type WatchStatusFilter = "all" | "watching" | "paused"
 
-function ProjectLogo({ repo }: { repo: RepositoryEntry }) {
+function ProjectLogo({ repo }: { repo: Repo }) {
   const name = projectDisplayName(repo)
-  const logoUrl = projectLogoUrl(repo)
   const color = languageColor(repo.language)
+  const logoUrl =
+    projectLogoUrl(repo) ?? `https://github.com/${repo.owner}.png?size=96`
 
   return (
+    // Raw logo, edge to edge — no tile, background or padding.
     <Avatar
-      className={`size-11 shrink-0 rounded-lg ring-1 ring-border ${logoUrl ? "bg-white" : ""}`}
+      className="size-11 shrink-0 overflow-visible rounded-none bg-transparent"
       aria-label={`${name} logo`}
     >
-      {logoUrl ? (
-        <AvatarImage src={logoUrl} alt="" className="object-contain p-2" />
-      ) : null}
+      <AvatarImage src={logoUrl} alt="" className="object-contain" />
       <AvatarFallback
-        className={logoUrl ? "bg-white" : "text-sm font-semibold"}
-        style={logoUrl ? undefined : { backgroundColor: `${color}1a`, color }}
+        className="rounded-none bg-transparent text-sm font-semibold"
+        style={{ backgroundColor: `${color}1a`, color }}
       >
-        {logoUrl ? null : projectMonogram(name)}
+        {projectMonogram(name)}
       </AvatarFallback>
     </Avatar>
   )
 }
 
-function OrgLogo({ repo }: { repo: RepositoryEntry }) {
+function OrgOwner({ repo }: { repo: Repo }) {
   return (
-    <Avatar className="size-[18px] shrink-0 bg-info/14 text-[8px] font-semibold text-info-foreground">
-      <AvatarImage src={orgAvatarUrl(repo.org)} alt="" />
-      <AvatarFallback className="bg-transparent">
-        {projectMonogram(orgDisplayName(repo.org))}
-      </AvatarFallback>
-    </Avatar>
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Avatar className="size-[18px] shrink-0 rounded-full bg-info/14">
+        <AvatarImage
+          src={orgAvatarUrl(repo.org)}
+          alt=""
+          className="object-cover"
+        />
+        <AvatarFallback className="bg-transparent text-[8px] font-semibold text-info-foreground">
+          {projectMonogram(orgDisplayName(repo.org))}
+        </AvatarFallback>
+      </Avatar>
+      <span className="font-medium">{orgDisplayName(repo.org)}</span>
+      <span aria-hidden="true">·</span>
+      <span>@{repo.owner}</span>
+    </span>
   )
 }
 
@@ -108,15 +119,17 @@ function MetaItem({
   )
 }
 
-function RepoCard({ repo }: { repo: RepositoryEntry }) {
+// The repo/project is the primary item — logo + name lead the card,
+// the owning organization is demoted to a small attribution line.
+function RepoCard({ repo }: { repo: Repo }) {
   const name = projectDisplayName(repo)
-  const repoUrl = `https://github.com/${repo.org}/${repo.repo}`
+  const repoUrl = `https://github.com/${repo.org}/${repo.name}`
   const visibleTopics = repo.topics.slice(0, 3)
 
   return (
     <Card className="h-full ring-1 ring-border/70 transition-colors hover:bg-accent/20">
       <CardHeader>
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3.5">
           <ProjectLogo repo={repo} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -124,9 +137,9 @@ function RepoCard({ repo }: { repo: RepositoryEntry }) {
                 href={repoUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="group inline-flex min-w-0 items-center gap-1"
+                className="group inline-flex min-w-0 items-center gap-1.5"
               >
-                <CardTitle className="truncate text-lg leading-tight font-semibold group-hover:underline">
+                <CardTitle className="truncate text-xl leading-tight font-semibold tracking-tight group-hover:underline">
                   {name}
                 </CardTitle>
                 <ArrowUpRightIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -137,16 +150,12 @@ function RepoCard({ repo }: { repo: RepositoryEntry }) {
                   Popular
                 </Badge>
               ) : null}
+              <span className="truncate font-mono text-sm text-muted-foreground">
+                {repo.org}/{repo.name}
+              </span>
             </div>
-            <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <OrgLogo repo={repo} />
-              <span className="font-medium text-foreground/80">
-                {orgDisplayName(repo.org)}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="truncate font-mono">
-                {repo.org}/{repo.repo}
-              </span>
+            <div className="mt-1.5">
+              <OrgOwner repo={repo} />
             </div>
           </div>
           <Badge
@@ -272,7 +281,9 @@ function FilterSelect<T extends string>({
   )
 }
 
+//main
 export function OrganizationsExplorer() {
+  const { data: fetchedRepos, isLoading, isError } = useGetReposQuery()
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState<WatchStatusFilter>("all")
   const [org, setOrg] = useState<string>("all")
@@ -288,9 +299,29 @@ export function OrganizationsExplorer() {
     []
   )
 
+  const repos: Repo[] = [
+    ...(fetchedRepos?.map((repo): Repo => ({
+      id: repo.id,
+      name: repo.name,
+      org: repo.organisation,
+      owner: repo.owner,
+
+      // Temporary placeholders
+      description: "No description available",
+      language: "Unknown",
+      stars: 0,
+      forks: 0,
+      openIssues: 0,
+      license: "Unknown",
+      topics: [],
+      syncedAt: "syncedAt",
+      watching: false,
+    })) ?? []),
+    ...repositories,
+  ]
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    return repositories.filter((repo) => {
+    return repos.filter((repo) => {
       if (status === "watching" && !repo.watching) return false
       if (status === "paused" && repo.watching) return false
       if (org !== "all" && repo.org !== org) return false
@@ -300,7 +331,7 @@ export function OrganizationsExplorer() {
           projectDisplayName(repo),
           orgDisplayName(repo.org),
           repo.org,
-          repo.repo,
+          repo.name,
           repo.description,
           repo.language,
           ...repo.topics,
@@ -311,7 +342,7 @@ export function OrganizationsExplorer() {
       }
       return true
     })
-  }, [query, status, org, projectFilter])
+  }, [query, status, fetchedRepos, org, projectFilter])
 
   const hasActiveFilters =
     query.trim() !== "" ||
@@ -331,15 +362,18 @@ export function OrganizationsExplorer() {
     { value: "watching", label: "Watching" },
     { value: "paused", label: "Paused" },
   ]
-  const orgOptions = [
-    { value: "all", label: "All organizations" },
+  const ownerOptions = [
+    { value: "all", label: "All owners" },
     ...orgs.map(([slug, name]) => ({ value: slug, label: name })),
   ]
   const projectOptions: { value: "all" | "popular"; label: string }[] = [
-    { value: "all", label: "All projects" },
+    { value: "all", label: "All repos" },
     { value: "popular", label: "Popular only" },
   ]
 
+  if (isLoading) {
+    return <RepositoriesListSkeleton />
+  }
   return (
     <div className="space-y-4">
       <Card className="ring-1 ring-border/70">
@@ -351,8 +385,8 @@ export function OrganizationsExplorer() {
                 className="pl-9"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search projects, organizations, topics…"
-                aria-label="Search projects"
+                placeholder="Search repos, owners, topics…"
+                aria-label="Search repositories"
               />
             </div>
             <FilterSelect
@@ -363,10 +397,10 @@ export function OrganizationsExplorer() {
               triggerClassName="w-[122px]"
             />
             <FilterSelect
-              label="Organization"
+              label="Owner"
               value={org}
               onChange={setOrg}
-              options={orgOptions}
+              options={ownerOptions}
               triggerClassName="w-[158px]"
             />
             <FilterSelect
@@ -377,7 +411,7 @@ export function OrganizationsExplorer() {
               triggerClassName="w-[138px]"
             />
             <p className="ml-auto text-xs whitespace-nowrap text-muted-foreground">
-              Showing {filtered.length} of {repositories.length} projects
+              Showing {filtered.length} of {repos.length} repos
             </p>
             {hasActiveFilters ? (
               <Button
@@ -406,10 +440,10 @@ export function OrganizationsExplorer() {
             <EmptyMedia variant="icon">
               <SearchXIcon />
             </EmptyMedia>
-            <EmptyTitle>No projects match your filters</EmptyTitle>
+            <EmptyTitle>No repos match your filters</EmptyTitle>
             <EmptyDescription>
               Try a different search term, or clear the filters to see all
-              tracked projects.
+              tracked repositories.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

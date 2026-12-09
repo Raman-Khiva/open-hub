@@ -1,6 +1,7 @@
 import {
   Building2Icon,
   CircleDotIcon,
+  FolderGit2Icon,
   GitForkIcon,
   RefreshCwIcon,
   ShieldCheckIcon,
@@ -25,8 +26,8 @@ export default function OrganizationsPage() {
   }
   const topOrg = [...orgProjectCounts.entries()].sort((a, b) => b[1] - a[1])[0]
   const topOrgHint = topOrg
-    ? `${orgDisplayName(topOrg[0])} · ${topOrg[1]} project${topOrg[1] === 1 ? "" : "s"}`
-    : "No organizations connected"
+    ? `${orgDisplayName(topOrg[0])} · ${topOrg[1]} repo${topOrg[1] === 1 ? "" : "s"}`
+    : "No repositories tracked"
 
   const stats: {
     label: string
@@ -37,17 +38,17 @@ export default function OrganizationsPage() {
     progress?: number
   }[] = [
     {
-      label: "Organizations",
-      value: orgProjectCounts.size,
+      label: "Tracked repositories",
+      value: tracked,
       hint: topOrgHint,
-      icon: Building2Icon,
+      icon: FolderGit2Icon,
       tileClassName: "bg-info/12 text-info-foreground",
     },
     {
-      label: "Tracked projects",
-      value: tracked,
-      hint: `Across ${orgProjectCounts.size} organizations`,
-      icon: GitForkIcon,
+      label: "Owners",
+      value: orgProjectCounts.size,
+      hint: `Across ${orgProjectCounts.size} owners`,
+      icon: Building2Icon,
       tileClassName: "bg-warning/12 text-warning-foreground",
     },
     {
@@ -63,8 +64,8 @@ export default function OrganizationsPage() {
       value: totalOpenIssues,
       hint:
         tracked > 0
-          ? `${formatCount(Math.round(totalOpenIssues / tracked))} avg per project`
-          : "No tracked projects",
+          ? `${formatCount(Math.round(totalOpenIssues / tracked))} avg per repo`
+          : "No tracked repos",
       icon: CircleDotIcon,
       tileClassName: "bg-destructive/12 text-destructive-foreground",
     },
@@ -75,11 +76,11 @@ export default function OrganizationsPage() {
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-heading text-2xl font-semibold tracking-tight">
-            Organizations and Repositories
+            Repositories
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Projects you track across connected organizations — watch status,
-            health and sync controls.
+            Repos and projects you track — watch status, health and sync
+            controls. Owners are shown as attribution only.
           </p>
         </div>
         <div className="flex gap-2">
@@ -88,8 +89,8 @@ export default function OrganizationsPage() {
             Sync all
           </Button>
           <Button size="sm">
-            <Building2Icon />
-            Connect organization
+            <FolderGit2Icon />
+            Add repository
           </Button>
         </div>
       </header>
