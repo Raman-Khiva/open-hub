@@ -17,9 +17,9 @@ VALUES ($1, $2, $3)
 `
 
 type CreateRepoParams struct {
-	Name         string
-	Owner        string
-	Organisation pgtype.Text
+	Name         string      `json:"name"`
+	Owner        string      `json:"owner"`
+	Organisation pgtype.Text `json:"organisation"`
 }
 
 func (q *Queries) CreateRepo(ctx context.Context, arg CreateRepoParams) error {

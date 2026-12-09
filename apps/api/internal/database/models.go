@@ -9,10 +9,10 @@ import (
 )
 
 type Repo struct {
-	ID           pgtype.UUID
-	Name         string
-	Owner        string
-	Organisation pgtype.Text
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID           pgtype.UUID        `json:"id"`
+	Name         string             `json:"name"`
+	Owner        string             `json:"owner"`
+	Organisation pgtype.Text        `json:"organisation"`
+	CreatedAt    pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt    pgtype.Timestamptz `json:"updatedAt"`
 }
