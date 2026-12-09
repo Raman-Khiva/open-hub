@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Raman-Khiva/openhub/internal/database"
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 )
 
@@ -127,7 +128,16 @@ var TargetRepos = []Org{
 
 // get repos fucntion  , get repos route function
 func getRepos(c *gin.Context) {
-	c.JSON(http.StatusOK, TargetRepos)
+	ctx := context.Background()
+	repos, err := Queries.GetRepos(ctx)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+	}
+
+	c.JSON(http.StatusOK, repos)
+
 }
 
 // fetch issues from github
@@ -238,7 +248,7 @@ func callGithub(c *gin.Context) {
 	c.Data(http.StatusOK, "application/json", data)
 }
 
-var queries *database.Queries
+var Queries *database.Queries
 
 // function main fucntion
 func main() {
@@ -253,10 +263,11 @@ func main() {
 		log.Fatal(err)
 	}
 	// initialize database queries
-	queries = database.New(pool)
+	Queries = database.New(pool)
 
 	router := gin.Default()
 
+	router.Use(cors.Default())
 	router.GET("/repos", getRepos)
 	router.GET("/repos/details", callGithub)
 	router.GET("/repos/issues", fetchIssues)

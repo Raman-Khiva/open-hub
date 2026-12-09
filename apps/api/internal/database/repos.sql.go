@@ -26,3 +26,34 @@ func (q *Queries) CreateRepo(ctx context.Context, arg CreateRepoParams) error {
 	_, err := q.db.Exec(ctx, createRepo, arg.Name, arg.Owner, arg.Organisation)
 	return err
 }
+
+const getRepos = `-- name: GetRepos :many
+SELECT id, name, owner, organisation, created_at, updated_at FROM repos
+`
+
+func (q *Queries) GetRepos(ctx context.Context) ([]Repo, error) {
+	rows, err := q.db.Query(ctx, getRepos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Repo
+	for rows.Next() {
+		var i Repo
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Owner,
+			&i.Organisation,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
