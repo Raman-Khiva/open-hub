@@ -59,6 +59,42 @@ func (q *Queries) GetRepos(ctx context.Context) ([]Repo, error) {
 	return items, nil
 }
 
+const listReposForSync = `-- name: ListReposForSync :many
+SELECT id, name, owner, synced_at FROM repos
+`
+
+type ListReposForSyncRow struct {
+	ID       pgtype.UUID        `json:"id"`
+	Name     string             `json:"name"`
+	Owner    string             `json:"owner"`
+	SyncedAt pgtype.Timestamptz `json:"syncedAt"`
+}
+
+func (q *Queries) ListReposForSync(ctx context.Context) ([]ListReposForSyncRow, error) {
+	rows, err := q.db.Query(ctx, listReposForSync)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReposForSyncRow
+	for rows.Next() {
+		var i ListReposForSyncRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Owner,
+			&i.SyncedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateSyncedAT = `-- name: UpdateSyncedAT :exec
 UPDATE repos
 SET synced_at = $1

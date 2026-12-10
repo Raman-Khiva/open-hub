@@ -10,3 +10,6 @@ SELECT * FROM repos;
 UPDATE repos
 SET synced_at = $1
 Where id=$2;
+
+-- name: ListReposForSync :many
+SELECT id, name, owner, synced_at FROM repos;

@@ -272,9 +272,9 @@ type GitHubIssue struct {
 }
 
 // map github issue to database issue
-func mapGithubToDBIssue(githubIssue GitHubIssue, repoId pgtype.UUID) database.CreateManyIssuesParams {
+func mapGithubToDBIssue(githubIssue GitHubIssue, repoId pgtype.UUID) database.UpsertIssuesParams {
 
-	result := database.CreateManyIssuesParams{
+	result := database.UpsertIssuesParams{
 		RepoID:   repoId,
 		GithubID: githubIssue.ID,
 		Number:   githubIssue.Number,
@@ -328,19 +328,31 @@ type IssueConnection struct {
 }
 
 // insert issues into db
-func insertIssuesToDB(params []database.CreateManyIssuesParams) (int64, error) {
+func insertIssuesToDB(params []database.UpsertIssuesParams) (int64, error) {
 	ctx := context.Background()
-	count, err := Queries.CreateManyIssues(ctx, params)
-	if err != nil {
-		return 0, err
+	batch := Queries.UpsertIssues(ctx, params)
+	var count int64
+	var batchErr error
+
+	batch.Exec(func(i int, err error) {
+		if err != nil {
+			batchErr = errors.Join(batchErr, err)
+			return
+		}
+
+		count++
+	})
+
+	if batchErr != nil {
+		return 0, batchErr
 	}
 
 	return count, nil
 }
 
-func responseToDBParamas(res *GraphQLResponse, repoMap map[string]pgtype.UUID) []database.CreateManyIssuesParams {
+func responseToDBParamas(res *GraphQLResponse, repoMap map[string]pgtype.UUID) []database.UpsertIssuesParams {
 
-	var paramsSlice []database.CreateManyIssuesParams
+	var paramsSlice []database.UpsertIssuesParams
 	for alias, repo := range res.Data {
 		for _, issue := range repo.Issues.Nodes {
 			params := mapGithubToDBIssue(issue, repoMap[alias])
@@ -352,27 +364,23 @@ func responseToDBParamas(res *GraphQLResponse, repoMap map[string]pgtype.UUID) [
 }
 
 // function fetch issues function
-func fetchIssuesFromGithub() (int64, error) {
+func fetchIssuesFromGithub(repos *[]database.ListReposForSyncRow, start int) (int64, error) {
 
+	end := min(start+3, len(*repos))
 	ctx := context.Background()
-
-	repos, err := Queries.GetRepos(ctx)
-	if err != nil {
-		return 0, err
-	}
 
 	var raw_query strings.Builder
 
 	raw_query.WriteString("query {\n")
 
 	repoMap := make(map[string]pgtype.UUID)
-	for i, repo := range repos[:3] {
+	for i, repo := range (*repos)[start:end] {
 		alias := fmt.Sprintf("repo%d", i)
 		repoMap[alias] = repo.ID
 
 		fmt.Fprintf(&raw_query, `
 			%s: repository(name: %q, owner: %q){
-			    				issues(first:10, states: OPEN, filterBy: {since: %q} , orderBy:{field : UPDATED_AT , direction: DESC}){
+			    				issues(first:100, states: OPEN, filterBy: {since: %q} , orderBy:{field : UPDATED_AT , direction: DESC}){
 					nodes {
 					id
 					title
@@ -416,7 +424,6 @@ func fetchIssuesFromGithub() (int64, error) {
 		return 0, errors.New("error from github")
 	}
 
-	//end fetch issues end
 	log.Println(res.String())
 	if res.StatusCode()/100 != 2 {
 		return 0, errors.New(res.String())
@@ -442,9 +449,53 @@ func fetchIssuesFromGithub() (int64, error) {
 			return 0, err
 		}
 	}
+
+	//end fetch issues end
 	log.Printf("inserted %d issues into database", count)
 	return count, nil
 
+}
+
+// function sync issues worker fucntion
+func syncIssuesWorker(ctx context.Context) {
+	workerName := "<SYNC ISSUES WORKER> "
+	log.Printf("%s Started Successfully.... %s", workerName, "\n")
+	ticker := time.NewTicker(time.Second * 30)
+
+	defer ticker.Stop()
+
+	itr := 1
+
+	for {
+		log.Printf("%s Starting %d iteration.... \n", workerName, itr)
+		repos, err := Queries.ListReposForSync(ctx)
+		if err != nil {
+			log.Printf("%s Failed to fetch repos for syncing issue from the database \n", workerName)
+			log.Printf("%s %s", workerName, err.Error())
+		}
+		for j := 0; j < len(repos); j += 3 {
+			if ctx.Err() != nil {
+				return
+			}
+			count, err := fetchIssuesFromGithub(&repos, j)
+			if err != nil {
+				log.Println(err)
+				log.Printf("%s Failed to fetch issues from github or insert to database %s", workerName, err.Error())
+				continue
+			}
+			log.Printf("%s %d issues fetched from github and stored and saved to database! \n", workerName, count)
+		}
+
+		itr++
+
+		select {
+		case <-ctx.Done():
+			log.Printf("%s Context is done Returning Now.... \n", workerName)
+			return
+		case <-ticker.C:
+
+		}
+	}
 }
 
 // function main fucntion
@@ -463,14 +514,7 @@ func main() {
 	// initialize database queries
 	Queries = database.New(pool)
 
-	count, err := fetchIssuesFromGithub()
-
-	if err != nil {
-		log.Println("Error while fetching issues from github")
-		log.Fatal(err)
-	}
-	log.Printf("%d new issues fetched from github and saved to database", count)
-
+	syncIssuesWorker(ctx)
 	router := gin.Default()
 
 	router.Use(cors.Default())
