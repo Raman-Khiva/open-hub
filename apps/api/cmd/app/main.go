@@ -14,6 +14,7 @@ import (
 
 	"time"
 
+	"github.com/Raman-Khiva/openhub/internal/agent"
 	"github.com/Raman-Khiva/openhub/internal/database"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -44,92 +45,6 @@ var DefaultLabels = []string{
 // Not listed on purpose: Debian (GitLab/Salsa) and Wikimedia (Gerrit/Phabricator)
 // are not on GitHub, and ML4Sci works from idea pages rather than issues.
 // target repos list
-var TargetRepos = []Org{
-	{Name: "CNCF", Repos: []Repo{
-		{Owner: "argoproj", Name: "argo-cd"},
-		{Owner: "prometheus", Name: "prometheus"},
-		{Owner: "open-telemetry", Name: "opentelemetry-go"},
-		{Owner: "meshery", Name: "meshery"},
-		{Owner: "kubevela", Name: "kubevela"},
-		{Owner: "karmada-io", Name: "karmada"},
-	}},
-	{Name: "Linux Foundation", Repos: []Repo{
-		{Owner: "ossf", Name: "scorecard"},
-		{Owner: "opentofu", Name: "opentofu"},
-	}},
-	{Name: "Apache", Repos: []Repo{
-		{Owner: "apache", Name: "apisix"},
-		{Owner: "apache", Name: "opendal"},
-		{Owner: "apache", Name: "answer"},
-		{Owner: "apache", Name: "airflow"},
-	}},
-	{Name: "MariaDB", Repos: []Repo{
-		{Owner: "MariaDB", Name: "server"},
-	}},
-	{Name: "AboutCode", Repos: []Repo{
-		{Owner: "aboutcode-org", Name: "scancode-toolkit"},
-		{Owner: "aboutcode-org", Name: "vulnerablecode"},
-		{Owner: "aboutcode-org", Name: "scancode.io"},
-	}},
-	{Name: "PSF", Repos: []Repo{
-		{Owner: "pypa", Name: "pip"},
-		{Owner: "psf", Name: "requests"},
-		{Owner: "python", Name: "cpython"},
-	}},
-	{Name: "Rust Foundation", Repos: []Repo{
-		{Owner: "rust-lang", Name: "cargo"},
-		{Owner: "rust-lang", Name: "rust-clippy"},
-		{Owner: "rust-lang", Name: "rustup"},
-	}},
-	{Name: "FOSSASIA", Repos: []Repo{
-		{Owner: "fossasia", Name: "open-event-server"},
-		{Owner: "fossasia", Name: "pslab-android"},
-		{Owner: "fossasia", Name: "eventyay"},
-	}},
-	{Name: "OpenMRS", Repos: []Repo{
-		{Owner: "openmrs", Name: "openmrs-core"},
-		{Owner: "openmrs", Name: "openmrs-esm-core"},
-		{Owner: "openmrs", Name: "openmrs-esm-patient-chart"},
-	}},
-	{Name: "Rocket.Chat", Repos: []Repo{
-		{Owner: "RocketChat", Name: "Rocket.Chat"},
-		{Owner: "RocketChat", Name: "Rocket.Chat.ReactNative"},
-	}},
-	{Name: "Jenkins", Repos: []Repo{
-		{Owner: "jenkinsci", Name: "jenkins"},
-		{Owner: "jenkinsci", Name: "helm-charts"},
-		{Owner: "jenkinsci", Name: "docker"},
-	}},
-	{Name: "Eclipse", Repos: []Repo{
-		{Owner: "eclipse-theia", Name: "theia"},
-		{Owner: "eclipse-che", Name: "che"},
-	}},
-	{Name: "Mifos", Repos: []Repo{
-		{Owner: "openMF", Name: "web-app"},
-		{Owner: "openMF", Name: "mifos-mobile"},
-		{Owner: "openMF", Name: "mobile-wallet"},
-	}},
-	{Name: "Zulip", Repos: []Repo{
-		{Owner: "zulip", Name: "zulip"},
-		{Owner: "zulip", Name: "zulip-flutter"},
-		{Owner: "zulip", Name: "zulip-mobile"},
-	}},
-	{Name: "CERN-HSF", Repos: []Repo{
-		{Owner: "root-project", Name: "root"},
-		{Owner: "scikit-hep", Name: "uproot5"},
-		{Owner: "scikit-hep", Name: "awkward"},
-	}},
-	{Name: "OSGeo", Repos: []Repo{
-		{Owner: "OSGeo", Name: "gdal"},
-		{Owner: "OSGeo", Name: "grass"},
-		{Owner: "postgis", Name: "postgis"},
-	}},
-	{Name: "OpenWISP", Repos: []Repo{
-		{Owner: "openwisp", Name: "openwisp-controller"},
-		{Owner: "openwisp", Name: "openwisp-monitoring"},
-		{Owner: "openwisp", Name: "openwisp-radius"},
-	}},
-}
 
 // get repos fucntion  , get repos route function
 func getRepos(c *gin.Context) {
@@ -456,6 +371,47 @@ func fetchIssuesFromGithub(repos *[]database.ListReposForSyncRow, start int) (in
 
 }
 
+// classify issues worker
+func classifyIssuesWorker(ctx context.Context) {
+	workerName := "<CLASSIFY ISSUES WORKER>"
+
+	log.Printf("%s Started successfully", workerName)
+
+	ticker := time.NewTicker(60 * time.Second)
+	defer ticker.Stop()
+
+	itr := 1
+
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+
+		log.Printf("%s Starting iteration %d", workerName, itr)
+
+		count, err := ClassifyIssues(ctx)
+
+		if err != nil {
+			log.Printf("%s Classification failed: %v", workerName, err)
+		} else {
+			log.Printf(
+				"%s %d issues classified and saved successfully",
+				workerName, count,
+			)
+		}
+
+		itr++
+
+		select {
+		case <-ctx.Done():
+			log.Printf("%s Shutting down", workerName)
+			return
+
+		case <-ticker.C:
+		}
+	}
+}
+
 // function sync issues worker fucntion
 func syncIssuesWorker(ctx context.Context) {
 	workerName := "<SYNC ISSUES WORKER> "
@@ -498,6 +454,220 @@ func syncIssuesWorker(ctx context.Context) {
 	}
 }
 
+func labelIssues() (string, error) {
+	ctx := context.Background()
+	issues, err := Queries.ListIssueForLabeling(ctx, 3)
+	if err != nil {
+		return "", err
+	}
+
+	payload, err := json.Marshal(issues)
+
+	if err != nil {
+		return "", err
+	}
+
+	log.Printf("PAYLOAD %s", payload)
+
+	res, err := agent.Agent(string(payload))
+
+	if err != nil {
+		return "", err
+	}
+
+	return res, nil
+
+}
+
+type ClassificationPayload struct {
+	Skills []string              `json:"skills"`
+	Issues []ClassificationIssue `json:"issues"`
+}
+
+type ClassificationIssue struct {
+	IssueID   pgtype.UUID `json:"issue_id"`
+	Title     string      `json:"title"`
+	Body      pgtype.Text `json:"body"`
+	RepoName  string      `json:"repo_name"`
+	RepoOwner string      `json:"repo_owner"`
+}
+type ClassificationResponse struct {
+	Results []ClassificationResult `json:"results"`
+}
+
+type ClassificationResult struct {
+	IssueID    pgtype.UUID `json:"issue_id"`
+	Relevancy  int16       `json:"relevancy"`
+	Difficulty string      `json:"difficulty"`
+	Reason     string      `json:"reason"`
+}
+
+// classify issues function
+
+func saveClassificationsToDB(classifications *ClassificationResponse, userId pgtype.UUID) (int64, error) {
+	ctx := context.Background()
+
+	var params []database.InsertClassificationsParams
+
+	for _, classification := range classifications.Results {
+		params = append(params, database.InsertClassificationsParams{
+			IssueID:    classification.IssueID,
+			UserID:     userId,
+			Relevancy:  classification.Relevancy,
+			Difficulty: classification.Difficulty,
+			Reason:     classification.Reason,
+		})
+	}
+
+	count, err := Queries.InsertClassifications(ctx, params)
+
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+func ClassifyIssues(ctx context.Context) (int64, error) {
+
+	issues, err := Queries.SelectIssuesForClassification(ctx, 6)
+	if err != nil {
+		return 0, err
+	}
+
+	if len(issues) == 0 {
+		return 0, nil
+	}
+
+	timestamp := time.Now()
+	userID := issues[0].UserID
+
+	payload := ClassificationPayload{
+		Skills: issues[0].Skills,
+		Issues: make([]ClassificationIssue, 0, len(issues)),
+	}
+
+	for _, issue := range issues {
+		payload.Issues = append(payload.Issues, ClassificationIssue{
+			IssueID:   issue.IssueID,
+			Title:     issue.Title,
+			Body:      issue.Body,
+			RepoName:  issue.RepoName,
+			RepoOwner: issue.RepoOwner,
+		})
+	}
+
+	payloadStr, err := json.Marshal(payload)
+	if err != nil {
+		return 0, err
+	}
+	resStr, err := agent.Agent(string(payloadStr))
+	if err != nil {
+		return 0, err
+	}
+
+	var classifications ClassificationResponse
+
+	err = json.Unmarshal([]byte(resStr), &classifications)
+
+	if err != nil {
+		return 0, err
+	}
+
+	count, err := saveClassificationsToDB(&classifications, userID)
+
+	if err != nil {
+		return 0, err
+	}
+
+	err = Queries.UpdateLastClassifiedAt(ctx, database.UpdateLastClassifiedAtParams{
+		LastClassifiedAt: pgtype.Timestamptz{
+			Time:  timestamp,
+			Valid: true,
+		}, ID: userID})
+
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+func handleError(c *gin.Context) func(error, ...int) {
+	return func(err error, codes ...int) {
+		code := http.StatusInternalServerError
+
+		if len(codes) > 0 {
+			code = codes[0]
+		}
+
+		c.JSON(code, gin.H{
+			"error": err.Error(),
+		})
+	}
+}
+
+// create user handler
+func createUser(c *gin.Context) {
+	sendError := handleError(c)
+	ctx := context.Background()
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		sendError(err)
+		return
+	}
+	defer c.Request.Body.Close()
+
+	var userData database.CreateUserParams
+
+	err = json.Unmarshal(body, &userData)
+
+	if err != nil {
+		sendError(err, http.StatusPartialContent)
+		return
+	}
+
+	createdUser, err := Queries.CreateUser(ctx, userData)
+
+	c.JSON(http.StatusOK, createdUser)
+
+}
+
+// update user function update user handler
+func updateUser(c *gin.Context) {
+	ctx := context.Background()
+	sendError := handleError(c)
+
+	var userId pgtype.UUID
+
+	err := userId.Scan(c.Param("id"))
+
+	if err != nil {
+		sendError(err)
+		return
+	}
+	body, err := io.ReadAll(c.Request.Body)
+
+	if err != nil {
+		sendError(err)
+		return
+	}
+
+	var updateUserBody database.UpdateUserParams
+
+	updateUserBody.ID = userId
+	err = json.Unmarshal(body, &updateUserBody)
+	if err != nil {
+		sendError(err)
+		return
+	}
+
+	updatedUser, err := Queries.UpdateUser(ctx, updateUserBody)
+	if err != nil {
+		sendError(err)
+		return
+	}
+
+	c.JSON(http.StatusOK, updatedUser)
+}
+
 // function main fucntion
 func main() {
 
@@ -514,12 +684,25 @@ func main() {
 	// initialize database queries
 	Queries = database.New(pool)
 
-	syncIssuesWorker(ctx)
+	go syncIssuesWorker(ctx)
+	go classifyIssuesWorker(ctx)
+
 	router := gin.Default()
 
 	router.Use(cors.Default())
 	router.GET("/repos", getRepos)
 	router.GET("/repos/details", callGithub)
+	router.POST("/user", createUser)
+	router.PATCH("/user/:id", updateUser)
+	router.GET("/issues/classify", func(c *gin.Context) {
+		res, err := labelIssues()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, err)
+		}
+
+		c.Data(http.StatusOK, "application/json", []byte(res))
+	})
+
 	// router.GET("/issues", func(c *gin.Context) {
 
 	// 	// call fetch issues

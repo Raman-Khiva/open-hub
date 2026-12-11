@@ -6,6 +6,8 @@
 package database
 
 import (
+	"context"
+
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -21,4 +23,129 @@ type CreateManyIssuesParams struct {
 	CreatedAt pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt pgtype.Timestamptz `json:"updatedAt"`
 	RepoID    pgtype.UUID        `json:"repoId"`
+}
+
+const listIssueForLabeling = `-- name: ListIssueForLabeling :many
+SELECT
+    i.id AS id,
+    i.title AS title,
+    i.body As body,
+    r.name AS repo_name,
+    r.owner AS repo_owner
+FROM issues AS i
+INNER JOIN repos AS r
+    ON i.repo_id = r.id
+ORDER BY i.created_at ASC
+LIMIT $1
+`
+
+type ListIssueForLabelingRow struct {
+	ID        pgtype.UUID `json:"id"`
+	Title     string      `json:"title"`
+	Body      pgtype.Text `json:"body"`
+	RepoName  string      `json:"repoName"`
+	RepoOwner string      `json:"repoOwner"`
+}
+
+func (q *Queries) ListIssueForLabeling(ctx context.Context, limit int32) ([]ListIssueForLabelingRow, error) {
+	rows, err := q.db.Query(ctx, listIssueForLabeling, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListIssueForLabelingRow
+	for rows.Next() {
+		var i ListIssueForLabelingRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Body,
+			&i.RepoName,
+			&i.RepoOwner,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const selectIssuesForClassification = `-- name: SelectIssuesForClassification :many
+WITH selected_user AS (
+    SELECT u.id, u.skills
+    FROM users AS u
+    WHERE EXISTS (
+        SELECT 1
+        FROM issues AS i
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM issue_classifications AS ic
+            WHERE ic.user_id = u.id
+              AND ic.issue_id = i.id
+        )
+    )
+    ORDER BY u.last_classified_at ASC NULLS FIRST, u.id ASC
+    LIMIT 1
+)
+SELECT
+    u.id AS user_id,
+    u.skills,
+    i.id AS issue_id,
+    i.title,
+    i.body,
+    r.name AS repo_name,
+    r.owner AS repo_owner
+FROM selected_user AS u
+CROSS JOIN issues AS i
+INNER JOIN repos AS r
+    ON r.id = i.repo_id
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM issue_classifications AS ic
+    WHERE ic.user_id = u.id
+      AND ic.issue_id = i.id
+)
+ORDER BY i.id
+LIMIT $1
+`
+
+type SelectIssuesForClassificationRow struct {
+	UserID    pgtype.UUID `json:"userId"`
+	Skills    []string    `json:"skills"`
+	IssueID   pgtype.UUID `json:"issueId"`
+	Title     string      `json:"title"`
+	Body      pgtype.Text `json:"body"`
+	RepoName  string      `json:"repoName"`
+	RepoOwner string      `json:"repoOwner"`
+}
+
+func (q *Queries) SelectIssuesForClassification(ctx context.Context, batchSize int32) ([]SelectIssuesForClassificationRow, error) {
+	rows, err := q.db.Query(ctx, selectIssuesForClassification, batchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SelectIssuesForClassificationRow
+	for rows.Next() {
+		var i SelectIssuesForClassificationRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Skills,
+			&i.IssueID,
+			&i.Title,
+			&i.Body,
+			&i.RepoName,
+			&i.RepoOwner,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

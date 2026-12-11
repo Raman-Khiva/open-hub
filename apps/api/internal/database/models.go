@@ -23,6 +23,15 @@ type Issue struct {
 	RepoID    pgtype.UUID        `json:"repoId"`
 }
 
+type IssueClassification struct {
+	IssueID      pgtype.UUID        `json:"issueId"`
+	UserID       pgtype.UUID        `json:"userId"`
+	Relevancy    int16              `json:"relevancy"`
+	Difficulty   string             `json:"difficulty"`
+	Reason       string             `json:"reason"`
+	ClassifiedAt pgtype.Timestamptz `json:"classifiedAt"`
+}
+
 type Repo struct {
 	ID           pgtype.UUID        `json:"id"`
 	Name         string             `json:"name"`
@@ -31,4 +40,18 @@ type Repo struct {
 	CreatedAt    pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt    pgtype.Timestamptz `json:"updatedAt"`
 	SyncedAt     pgtype.Timestamptz `json:"syncedAt"`
+}
+
+type User struct {
+	ID                    pgtype.UUID        `json:"id"`
+	Name                  string             `json:"name"`
+	Email                 string             `json:"email"`
+	GithubUsername        pgtype.Text        `json:"githubUsername"`
+	AvatarUrl             pgtype.Text        `json:"avatarUrl"`
+	Skills                []string           `json:"skills"`
+	PreferredDomains      []string           `json:"preferredDomains"`
+	PreferredDifficulties []string           `json:"preferredDifficulties"`
+	CreatedAt             pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt             pgtype.Timestamptz `json:"updatedAt"`
+	LastClassifiedAt      pgtype.Timestamptz `json:"lastClassifiedAt"`
 }

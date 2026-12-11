@@ -50,3 +50,39 @@ func (r iteratorForCreateManyIssues) Err() error {
 func (q *Queries) CreateManyIssues(ctx context.Context, arg []CreateManyIssuesParams) (int64, error) {
 	return q.db.CopyFrom(ctx, []string{"issues"}, []string{"github_id", "number", "title", "url", "state", "author", "body", "closed_at", "created_at", "updated_at", "repo_id"}, &iteratorForCreateManyIssues{rows: arg})
 }
+
+// iteratorForInsertClassifications implements pgx.CopyFromSource.
+type iteratorForInsertClassifications struct {
+	rows                 []InsertClassificationsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForInsertClassifications) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForInsertClassifications) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].IssueID,
+		r.rows[0].UserID,
+		r.rows[0].Relevancy,
+		r.rows[0].Difficulty,
+		r.rows[0].Reason,
+	}, nil
+}
+
+func (r iteratorForInsertClassifications) Err() error {
+	return nil
+}
+
+func (q *Queries) InsertClassifications(ctx context.Context, arg []InsertClassificationsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"issue_classifications"}, []string{"issue_id", "user_id", "relevancy", "difficulty", "reason"}, &iteratorForInsertClassifications{rows: arg})
+}

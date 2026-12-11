@@ -18,6 +18,18 @@ INSERT INTO issues(
     repo_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
+-- name: ListIssueForLabeling :many
+SELECT
+    i.id AS id,
+    i.title AS title,
+    i.body As body,
+    r.name AS repo_name,
+    r.owner AS repo_owner
+FROM issues AS i
+INNER JOIN repos AS r
+    ON i.repo_id = r.id
+ORDER BY i.created_at ASC
+LIMIT $1;
 
 -- name: UpsertIssues :batchexec
 INSERT INTO issues(
@@ -48,3 +60,44 @@ DO UPDATE SET
 
     closed_at = EXCLUDED.closed_at,
     updated_at = EXCLUDED.updated_at;
+
+
+
+
+-- name: SelectIssuesForClassification :many
+WITH selected_user AS (
+    SELECT u.id, u.skills
+    FROM users AS u
+    WHERE EXISTS (
+        SELECT 1
+        FROM issues AS i
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM issue_classifications AS ic
+            WHERE ic.user_id = u.id
+              AND ic.issue_id = i.id
+        )
+    )
+    ORDER BY u.last_classified_at ASC NULLS FIRST, u.id ASC
+    LIMIT 1
+)
+SELECT
+    u.id AS user_id,
+    u.skills,
+    i.id AS issue_id,
+    i.title,
+    i.body,
+    r.name AS repo_name,
+    r.owner AS repo_owner
+FROM selected_user AS u
+CROSS JOIN issues AS i
+INNER JOIN repos AS r
+    ON r.id = i.repo_id
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM issue_classifications AS ic
+    WHERE ic.user_id = u.id
+      AND ic.issue_id = i.id
+)
+ORDER BY i.id
+LIMIT sqlc.arg(batch_size);
