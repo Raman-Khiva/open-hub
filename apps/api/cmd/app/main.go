@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Raman-Khiva/openhub/internal/agent"
+	"github.com/Raman-Khiva/openhub/internal/api/contract"
 	"github.com/Raman-Khiva/openhub/internal/database"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -59,71 +60,6 @@ func getRepos(c *gin.Context) {
 	c.JSON(http.StatusOK, repos)
 
 }
-
-// fetch issues from github
-// func fetchIssues(c *gin.Context) {
-// 	payload := map[string]any{
-// 		"query": `query{
-// 		 	repository(name : "prometheus", owner : "prometheus"){
-// 					issues(states: OPEN){
-// 						totalCount
-// 					}
-// 					languages(first : 20, orderBy:{field : SIZE, direction : DESC}){
-// 						totalSize
-// 						edges{
-// 							size
-// 							node{
-// 							  name
-// 							  color
-// 							}
-// 						}
-// 					}
-
-// 			}
-
-// 			}
-// 		`,
-// 	}
-
-// 	json, err := json.Marshal(payload)
-
-// 	if err != nil {
-// 		c.JSON(http.StatusInternalServerError, gin.H{
-// 			"error": err.Error(),
-// 		})
-// 	}
-
-// 	req, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewReader(json))
-
-// 	req.Header.Set("Content-Type", "application/json")
-// 	req.Header.Set("Authorization", "Bearer ")
-
-// 	client := &http.Client{
-// 		Timeout: time.Second * 10,
-// 	}
-
-// 	res, err := client.Do(req)
-
-// 	if err != nil {
-// 		c.JSON(http.StatusInternalServerError, gin.H{
-// 			"error": err.Error(),
-// 		})
-// 	}
-
-// 	data, err := io.ReadAll(res.Body)
-
-// 	if err != nil {
-
-// 		c.JSON(http.StatusInternalServerError, gin.H{
-// 			"error": err.Error(),
-// 		})
-// 	}
-
-// 	defer res.Body.Close()
-
-// 	c.Data(http.StatusOK, "application/json", data)
-
-// }
 
 // callgithub
 func callGithub(c *gin.Context) {
@@ -528,7 +464,7 @@ func saveClassificationsToDB(classifications *ClassificationResponse, userId pgt
 }
 func ClassifyIssues(ctx context.Context) (int64, error) {
 
-	issues, err := Queries.SelectIssuesForClassification(ctx, 6)
+	issues, err := Queries.SelectIssuesForClassification(ctx, 4)
 	if err != nil {
 		return 0, err
 	}
@@ -604,29 +540,89 @@ func handleError(c *gin.Context) func(error, ...int) {
 	}
 }
 
-// create user handler
-func createUser(c *gin.Context) {
-	sendError := handleError(c)
-	ctx := context.Background()
+// create user handler function create user function
+func createUser(c *gin.Context) (int, error) {
+	ctx := c.Request.Context()
+
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		sendError(err)
-		return
+		return http.StatusBadRequest,
+			errors.New("Unable to read request body")
 	}
-	defer c.Request.Body.Close()
 
 	var userData database.CreateUserParams
 
 	err = json.Unmarshal(body, &userData)
-
 	if err != nil {
-		sendError(err, http.StatusPartialContent)
-		return
+		return http.StatusBadRequest, err
 	}
 
 	createdUser, err := Queries.CreateUser(ctx, userData)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
 
-	c.JSON(http.StatusOK, createdUser)
+	c.JSON(http.StatusCreated, createdUser)
+
+	return 0, nil
+}
+
+type HandlerFunc func(c *gin.Context) (int, error)
+
+var errorCodes = map[int]string{
+	// Client errors (4xx)
+	http.StatusBadRequest:            "BAD_REQUEST",
+	http.StatusUnauthorized:          "UNAUTHORIZED",
+	http.StatusForbidden:             "FORBIDDEN",
+	http.StatusNotFound:              "NOT_FOUND",
+	http.StatusMethodNotAllowed:      "METHOD_NOT_ALLOWED",
+	http.StatusNotAcceptable:         "NOT_ACCEPTABLE",
+	http.StatusRequestTimeout:        "REQUEST_TIMEOUT",
+	http.StatusConflict:              "CONFLICT",
+	http.StatusGone:                  "GONE",
+	http.StatusPreconditionFailed:    "PRECONDITION_FAILED",
+	http.StatusRequestEntityTooLarge: "PAYLOAD_TOO_LARGE",
+	http.StatusUnsupportedMediaType:  "UNSUPPORTED_MEDIA_TYPE",
+	http.StatusUnprocessableEntity:   "UNPROCESSABLE_ENTITY",
+	http.StatusTooManyRequests:       "TOO_MANY_REQUESTS",
+
+	// Server errors (5xx)
+	http.StatusInternalServerError: "INTERNAL_SERVER_ERROR",
+	http.StatusNotImplemented:      "NOT_IMPLEMENTED",
+	http.StatusBadGateway:          "BAD_GATEWAY",
+	http.StatusServiceUnavailable:  "SERVICE_UNAVAILABLE",
+	http.StatusGatewayTimeout:      "GATEWAY_TIMEOUT",
+}
+
+// error handler wrapper
+func errorHandlerBuilder(handler HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		status, err := handler(c)
+
+		if err == nil {
+			return
+		}
+
+		log.Println(err)
+
+		if c.Writer.Written() {
+			c.Abort()
+			return
+		}
+
+		code, exists := errorCodes[status]
+
+		if !exists {
+			status = http.StatusInternalServerError
+			code = "INTERNAL_SERVER_ERROR"
+		}
+
+		message := err.Error()
+		c.AbortWithStatusJSON(status, contract.Error{
+			Code:    code,
+			Message: message,
+		})
+	}
 
 }
 
@@ -668,6 +664,31 @@ func updateUser(c *gin.Context) {
 	c.JSON(http.StatusOK, updatedUser)
 }
 
+// function login handler function
+func login(c *gin.Context) (int, error) {
+
+	ctx := context.Background()
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		return 400, err
+	}
+	var userData struct {
+		Email string `json:"email"`
+	}
+	err = json.Unmarshal(body, &userData)
+
+	if err != nil {
+		return 400, err
+	}
+	user, err := Queries.GetUser(ctx, userData.Email)
+	if err != nil {
+		return 500, err
+	}
+
+	c.JSON(200, user)
+	return 200, nil
+}
+
 // function main fucntion
 func main() {
 
@@ -685,39 +706,25 @@ func main() {
 	Queries = database.New(pool)
 
 	go syncIssuesWorker(ctx)
-	go classifyIssuesWorker(ctx)
+	// go classifyIssuesWorker(ctx)
 
+	// map routes create routes
 	router := gin.Default()
 
 	router.Use(cors.Default())
 	router.GET("/repos", getRepos)
 	router.GET("/repos/details", callGithub)
-	router.POST("/user", createUser)
-	router.PATCH("/user/:id", updateUser)
+	router.POST("/users", errorHandlerBuilder(createUser))
+	router.PATCH("/users/:id", updateUser)
+	router.POST("/login", errorHandlerBuilder(login))
+
 	router.GET("/issues/classify", func(c *gin.Context) {
 		res, err := labelIssues()
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, err)
 		}
-
 		c.Data(http.StatusOK, "application/json", []byte(res))
 	})
-
-	// router.GET("/issues", func(c *gin.Context) {
-
-	// 	// call fetch issues
-	// 	issues, err := fetchIssues()
-	// 	if err != nil {
-	// 		c.JSON(http.StatusInternalServerError, gin.H{
-	// 			"error": err.Error(),
-	// 		})
-	// 		log.Fatal(err)
-	// 	}
-	// 	// c.JSON(http.StatusOK, issues)
-	// 	c.Data(http.StatusOK, "application/json", issues)
-
-	// })
-	// router.GET("/repos/issues", fetchIssues)
 
 	router.GET("/ping", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{

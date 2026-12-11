@@ -41,6 +41,24 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const getUser = `-- name: GetUser :one
+SELECT id, name, email FROM users
+WHERE email=$1
+`
+
+type GetUserRow struct {
+	ID    pgtype.UUID `json:"id"`
+	Name  string      `json:"name"`
+	Email string      `json:"email"`
+}
+
+func (q *Queries) GetUser(ctx context.Context, email string) (GetUserRow, error) {
+	row := q.db.QueryRow(ctx, getUser, email)
+	var i GetUserRow
+	err := row.Scan(&i.ID, &i.Name, &i.Email)
+	return i, err
+}
+
 const updateLastClassifiedAt = `-- name: UpdateLastClassifiedAt :exec
 UPDATE users
 SET last_classified_at=$1

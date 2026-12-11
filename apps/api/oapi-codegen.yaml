@@ -1,0 +1,8 @@
+package: contract
+output: internal/api/contract/models.gen.go
+
+generate:
+  models: true
+
+output-options:
+  skip-prune: true

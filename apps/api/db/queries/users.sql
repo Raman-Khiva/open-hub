@@ -33,3 +33,8 @@ RETURNING *;
 UPDATE users
 SET last_classified_at=$1
 WHERE id=$2;
+
+
+-- name: GetUser :one
+SELECT id, name, email FROM users
+WHERE email=$1;

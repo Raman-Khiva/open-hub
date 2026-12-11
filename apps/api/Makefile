@@ -1,4 +1,4 @@
-.PHONY: migrate-up migrate-down migrate-create generate-sqlc go-air start
+.PHONY: migrate-up migrate-down migrate-create generate-sqlc go-air start generate-oapi-code
 
 migrate-up:
 	goose -dir db/migrations postgres ${OPENHUB_DATABASE_URL} up
@@ -12,6 +12,9 @@ migrate-create:
 
 generate-sqlc:
 	sqlc generate
+
+generate-oapi-code:
+	go tool oapi-codegen -config oapi-codegen.yaml openapi.yaml
 
 go-air:
 	go tool air
