@@ -11,12 +11,14 @@ import (
 	"net/http"
 	"os"
 	"strings"
-
 	"time"
 
 	"github.com/Raman-Khiva/openhub/internal/agent"
 	"github.com/Raman-Khiva/openhub/internal/api/contract"
+	"github.com/Raman-Khiva/openhub/internal/api/issues"
+	"github.com/Raman-Khiva/openhub/internal/api/repos"
 	"github.com/Raman-Khiva/openhub/internal/database"
+	"github.com/Raman-Khiva/openhub/internal/store"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -50,7 +52,7 @@ var DefaultLabels = []string{
 // get repos fucntion  , get repos route function
 func getRepos(c *gin.Context) {
 	ctx := context.Background()
-	repos, err := Queries.GetRepos(ctx)
+	repos, err := store.Queries.GetRepos(ctx)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": err.Error(),
@@ -58,12 +60,10 @@ func getRepos(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, repos)
-
 }
 
 // callgithub
 func callGithub(c *gin.Context) {
-
 	payload := map[string]any{
 		"query": `query {
 			repository(name:"openwisp-radius", owner:"openwisp"){
@@ -87,7 +87,6 @@ func callGithub(c *gin.Context) {
 	}
 
 	res, err := client.Do(req)
-
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"Error": "Erron from github request",
@@ -103,8 +102,6 @@ func callGithub(c *gin.Context) {
 
 	c.Data(http.StatusOK, "application/json", data)
 }
-
-var Queries *database.Queries
 
 // github issue struct
 type GitHubIssue struct {
@@ -124,7 +121,6 @@ type GitHubIssue struct {
 
 // map github issue to database issue
 func mapGithubToDBIssue(githubIssue GitHubIssue, repoId pgtype.UUID) database.UpsertIssuesParams {
-
 	result := database.UpsertIssuesParams{
 		RepoID:   repoId,
 		GithubID: githubIssue.ID,
@@ -162,7 +158,6 @@ func mapGithubToDBIssue(githubIssue GitHubIssue, repoId pgtype.UUID) database.Up
 	}
 
 	return result
-
 }
 
 // extra structs
@@ -181,7 +176,7 @@ type IssueConnection struct {
 // insert issues into db
 func insertIssuesToDB(params []database.UpsertIssuesParams) (int64, error) {
 	ctx := context.Background()
-	batch := Queries.UpsertIssues(ctx, params)
+	batch := store.Queries.UpsertIssues(ctx, params)
 	var count int64
 	var batchErr error
 
@@ -202,7 +197,6 @@ func insertIssuesToDB(params []database.UpsertIssuesParams) (int64, error) {
 }
 
 func responseToDBParamas(res *GraphQLResponse, repoMap map[string]pgtype.UUID) []database.UpsertIssuesParams {
-
 	var paramsSlice []database.UpsertIssuesParams
 	for alias, repo := range res.Data {
 		for _, issue := range repo.Issues.Nodes {
@@ -216,7 +210,6 @@ func responseToDBParamas(res *GraphQLResponse, repoMap map[string]pgtype.UUID) [
 
 // function fetch issues function
 func fetchIssuesFromGithub(repos *[]database.ListReposForSyncRow, start int) (int64, error) {
-
 	end := min(start+3, len(*repos))
 	ctx := context.Background()
 
@@ -266,7 +259,6 @@ func fetchIssuesFromGithub(repos *[]database.ListReposForSyncRow, start int) (in
 			"query": raw_query.String(),
 		}).
 		Post("https://api.github.com/graphql")
-
 	if err != nil {
 		return 0, err
 	}
@@ -294,17 +286,15 @@ func fetchIssuesFromGithub(repos *[]database.ListReposForSyncRow, start int) (in
 	}
 
 	for _, id := range repoMap {
-		err := Queries.UpdateSyncedAT(ctx, database.UpdateSyncedATParams{SyncedAt: pgtype.Timestamptz{Time: syncedAt, Valid: true}, ID: id})
-
+		err := store.Queries.UpdateSyncedAT(ctx, database.UpdateSyncedATParams{SyncedAt: pgtype.Timestamptz{Time: syncedAt, Valid: true}, ID: id})
 		if err != nil {
 			return 0, err
 		}
 	}
 
-	//end fetch issues end
+	// end fetch issues end
 	log.Printf("inserted %d issues into database", count)
 	return count, nil
-
 }
 
 // classify issues worker
@@ -360,7 +350,7 @@ func syncIssuesWorker(ctx context.Context) {
 
 	for {
 		log.Printf("%s Starting %d iteration.... \n", workerName, itr)
-		repos, err := Queries.ListReposForSync(ctx)
+		repos, err := store.Queries.ListReposForSync(ctx)
 		if err != nil {
 			log.Printf("%s Failed to fetch repos for syncing issue from the database \n", workerName)
 			log.Printf("%s %s", workerName, err.Error())
@@ -392,13 +382,12 @@ func syncIssuesWorker(ctx context.Context) {
 
 func labelIssues() (string, error) {
 	ctx := context.Background()
-	issues, err := Queries.ListIssueForLabeling(ctx, 3)
+	issues, err := store.Queries.ListIssueForLabeling(ctx, 3)
 	if err != nil {
 		return "", err
 	}
 
 	payload, err := json.Marshal(issues)
-
 	if err != nil {
 		return "", err
 	}
@@ -406,13 +395,11 @@ func labelIssues() (string, error) {
 	log.Printf("PAYLOAD %s", payload)
 
 	res, err := agent.Agent(string(payload))
-
 	if err != nil {
 		return "", err
 	}
 
 	return res, nil
-
 }
 
 type ClassificationPayload struct {
@@ -455,16 +442,15 @@ func saveClassificationsToDB(classifications *ClassificationResponse, userId pgt
 		})
 	}
 
-	count, err := Queries.InsertClassifications(ctx, params)
-
+	count, err := store.Queries.InsertClassifications(ctx, params)
 	if err != nil {
 		return 0, err
 	}
 	return count, nil
 }
-func ClassifyIssues(ctx context.Context) (int64, error) {
 
-	issues, err := Queries.SelectIssuesForClassification(ctx, 4)
+func ClassifyIssues(ctx context.Context) (int64, error) {
+	issues, err := store.Queries.SelectIssuesForClassification(ctx, 4)
 	if err != nil {
 		return 0, err
 	}
@@ -503,23 +489,21 @@ func ClassifyIssues(ctx context.Context) (int64, error) {
 	var classifications ClassificationResponse
 
 	err = json.Unmarshal([]byte(resStr), &classifications)
-
 	if err != nil {
 		return 0, err
 	}
 
 	count, err := saveClassificationsToDB(&classifications, userID)
-
 	if err != nil {
 		return 0, err
 	}
 
-	err = Queries.UpdateLastClassifiedAt(ctx, database.UpdateLastClassifiedAtParams{
+	err = store.Queries.UpdateLastClassifiedAt(ctx, database.UpdateLastClassifiedAtParams{
 		LastClassifiedAt: pgtype.Timestamptz{
 			Time:  timestamp,
 			Valid: true,
-		}, ID: userID})
-
+		}, ID: userID,
+	})
 	if err != nil {
 		return 0, err
 	}
@@ -557,7 +541,7 @@ func createUser(c *gin.Context) (int, error) {
 		return http.StatusBadRequest, err
 	}
 
-	createdUser, err := Queries.CreateUser(ctx, userData)
+	createdUser, err := store.Queries.CreateUser(ctx, userData)
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
@@ -623,7 +607,6 @@ func errorHandlerBuilder(handler HandlerFunc) gin.HandlerFunc {
 			Message: message,
 		})
 	}
-
 }
 
 // update user function update user handler
@@ -634,13 +617,11 @@ func updateUser(c *gin.Context) {
 	var userId pgtype.UUID
 
 	err := userId.Scan(c.Param("id"))
-
 	if err != nil {
 		sendError(err)
 		return
 	}
 	body, err := io.ReadAll(c.Request.Body)
-
 	if err != nil {
 		sendError(err)
 		return
@@ -655,7 +636,7 @@ func updateUser(c *gin.Context) {
 		return
 	}
 
-	updatedUser, err := Queries.UpdateUser(ctx, updateUserBody)
+	updatedUser, err := store.Queries.UpdateUser(ctx, updateUserBody)
 	if err != nil {
 		sendError(err)
 		return
@@ -666,7 +647,6 @@ func updateUser(c *gin.Context) {
 
 // function login handler function
 func login(c *gin.Context) (int, error) {
-
 	ctx := context.Background()
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
@@ -676,11 +656,10 @@ func login(c *gin.Context) (int, error) {
 		Email string `json:"email"`
 	}
 	err = json.Unmarshal(body, &userData)
-
 	if err != nil {
 		return 400, err
 	}
-	user, err := Queries.GetUser(ctx, userData.Email)
+	user, err := store.Queries.GetUser(ctx, userData.Email)
 	if err != nil {
 		return 500, err
 	}
@@ -691,32 +670,33 @@ func login(c *gin.Context) (int, error) {
 
 // function main fucntion
 func main() {
-
 	// create context
 	ctx := context.Background()
 
 	// connect database connect db connect
 	pool, err := database.ConnectDB(ctx, os.Getenv("OPENHUB_DATABASE_URL"))
-
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	// initialize database queries
-	Queries = database.New(pool)
+	// initialize database store.Queries
+	store.Queries = database.New(pool)
 
 	go syncIssuesWorker(ctx)
-	// go classifyIssuesWorker(ctx)
+	go classifyIssuesWorker(ctx)
+
+	// create router
+	router := gin.Default()
+	// add middlewares
+	router.Use(cors.Default())
 
 	// map routes create routes
-	router := gin.Default()
-
-	router.Use(cors.Default())
-	router.GET("/repos", getRepos)
+	router.GET("/repos", errorHandlerBuilder(repos.GetRepos))
 	router.GET("/repos/details", callGithub)
 	router.POST("/users", errorHandlerBuilder(createUser))
 	router.PATCH("/users/:id", updateUser)
 	router.POST("/login", errorHandlerBuilder(login))
+	router.GET("/issues", errorHandlerBuilder(issues.GetIssues))
 
 	router.GET("/issues/classify", func(c *gin.Context) {
 		res, err := labelIssues()
@@ -732,5 +712,4 @@ func main() {
 		})
 	})
 	router.Run(":5000")
-
 }

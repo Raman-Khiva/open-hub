@@ -25,6 +25,58 @@ type CreateManyIssuesParams struct {
 	RepoID    pgtype.UUID        `json:"repoId"`
 }
 
+const getIssues = `-- name: GetIssues :many
+SELECT id, github_id, number, title, url, state, author, body, closed_at, created_at, updated_at, repo_id FROM issues  i
+WHERE (
+    $1::timestamptz IS NULL
+    OR (i.created_at , i.id) < (
+        $1::timestamptz,
+        $2::uuid
+    )
+)
+ORDER BY i.created_at DESC, i.id DESC
+LIMIT $3
+`
+
+type GetIssuesParams struct {
+	CursorCreatedAt pgtype.Timestamptz `json:"cursorCreatedAt"`
+	CursorID        pgtype.UUID        `json:"cursorId"`
+	PageLimit       int32              `json:"pageLimit"`
+}
+
+func (q *Queries) GetIssues(ctx context.Context, arg GetIssuesParams) ([]Issue, error) {
+	rows, err := q.db.Query(ctx, getIssues, arg.CursorCreatedAt, arg.CursorID, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Issue
+	for rows.Next() {
+		var i Issue
+		if err := rows.Scan(
+			&i.ID,
+			&i.GithubID,
+			&i.Number,
+			&i.Title,
+			&i.Url,
+			&i.State,
+			&i.Author,
+			&i.Body,
+			&i.ClosedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RepoID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIssueForLabeling = `-- name: ListIssueForLabeling :many
 SELECT
     i.id AS id,

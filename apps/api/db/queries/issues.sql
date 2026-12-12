@@ -101,3 +101,16 @@ WHERE NOT EXISTS (
 )
 ORDER BY i.id
 LIMIT sqlc.arg(batch_size);
+
+
+-- name: GetIssues :many
+SELECT * FROM issues  i
+WHERE (
+    sqlc.narg(cursor_created_at)::timestamptz IS NULL
+    OR (i.created_at , i.id) < (
+        sqlc.narg(cursor_created_at)::timestamptz,
+        sqlc.narg(cursor_id)::uuid
+    )
+)
+ORDER BY i.created_at DESC, i.id DESC
+LIMIT sqlc.arg(page_limit);

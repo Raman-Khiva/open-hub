@@ -29,7 +29,13 @@ paths:
         default:
           $ref: "#/components/responses/ErrorResponse"
 
-
+  /issues:
+    get:
+      summary: Get Issues
+      description: Get a paginated list of issues
+      responses:
+        "200":
+          $ref: "#/components/responses/IssuesResponse"
 
 
 components:
@@ -48,7 +54,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ErrorDetails'
-
+    #---------------
     ErrorDetails:
       type: object
       required:
@@ -58,6 +64,58 @@ components:
           type: string
         field:
           type: string
+    #-----------------
+    PaginationMetaData:
+      type: object
+      required:
+        - hasMore
+      properties:
+        hasMore:
+          type: boolean
+        cursor:
+          type: string
+    #---------------
+    Issue:
+      type: object
+      required:
+          - title
+          - id
+          - created_at
+          - state
+          - number
+          - github_id
+          - url
+          - updated_at
+          - repo_id
+
+      properties:
+        id:
+          type: string
+        github_id:
+          type: string
+        number:
+          type: integer
+        title:
+          type: string
+        url:
+          type: string
+        state:
+           type: string
+        author:
+          type: string
+        body:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+            type: string
+            format: date-time
+        closed_at:
+            type: string
+            format: date-time
+        repo_id:
+          type: string
 
   responses:
     ErrorResponse:
@@ -66,3 +124,19 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    IssuesResponse:
+      description: Issues fetched successfully
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - data
+              - meta
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Issue'
+              meta:
+                $ref: '#/components/schemas/PaginationMetaData'

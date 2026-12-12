@@ -59,6 +59,75 @@ func (q *Queries) GetRepos(ctx context.Context) ([]Repo, error) {
 	return items, nil
 }
 
+const listRepos = `-- name: ListRepos :many
+SELECT r.id, r.name, r.owner, r.organisation, r.created_at, r.updated_at, r.synced_at, ur.user_id
+FROM repos r
+LEFT JOIN user_repos ur
+    ON ur.repo_id = r.id
+    AND ur.user_id = $1::uuid
+WHERE (
+    $2::timestamptz IS NULL
+    OR (r.created_at, r.id) < (
+        $2::timestamptz,
+        $3::uuid
+    )
+)
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT $4
+`
+
+type ListReposParams struct {
+	UserID          pgtype.UUID        `json:"userId"`
+	CursorCreatedAt pgtype.Timestamptz `json:"cursorCreatedAt"`
+	CursorID        pgtype.UUID        `json:"cursorId"`
+	PageLimit       int32              `json:"pageLimit"`
+}
+
+type ListReposRow struct {
+	ID           pgtype.UUID        `json:"id"`
+	Name         string             `json:"name"`
+	Owner        string             `json:"owner"`
+	Organisation pgtype.Text        `json:"organisation"`
+	CreatedAt    pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt    pgtype.Timestamptz `json:"updatedAt"`
+	SyncedAt     pgtype.Timestamptz `json:"syncedAt"`
+	UserID       pgtype.UUID        `json:"userId"`
+}
+
+func (q *Queries) ListRepos(ctx context.Context, arg ListReposParams) ([]ListReposRow, error) {
+	rows, err := q.db.Query(ctx, listRepos,
+		arg.UserID,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReposRow
+	for rows.Next() {
+		var i ListReposRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Owner,
+			&i.Organisation,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SyncedAt,
+			&i.UserID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReposForSync = `-- name: ListReposForSync :many
 SELECT id, name, owner, synced_at FROM repos
 `

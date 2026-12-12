@@ -55,3 +55,9 @@ type User struct {
 	UpdatedAt             pgtype.Timestamptz `json:"updatedAt"`
 	LastClassifiedAt      pgtype.Timestamptz `json:"lastClassifiedAt"`
 }
+
+type UserRepo struct {
+	UserID    pgtype.UUID        `json:"userId"`
+	RepoID    pgtype.UUID        `json:"repoId"`
+	CreatedAt pgtype.Timestamptz `json:"createdAt"`
+}
